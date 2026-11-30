@@ -232,6 +232,15 @@ export interface FinanceProfit {
     profit: number;
     margin: number;
   }>;
+  /**
+   * По какой дате отчёт берёт заказы.
+   *
+   * Выручка идёт по созданным заказам без отменённых, а клиентам из этого
+   * списка — по доставленным: с ними так договорились. Нет у старого бэкенда.
+   */
+  billing?: {
+    deliveredClients: Array<{ customerId: string; customerName: string | null }>;
+  };
 }
 
 export interface UnmatchedClient {

@@ -221,10 +221,14 @@ export default function DashboardPage() {
 /**
  * Производственная прибыль: сколько заработали и сколько это стоило.
  *
- * Выручка и расходы лежат на одной оси времени: выручка берётся по дате
- * доставки, начисления курьерам — по дате работы, рейсы межгорода — по дню
- * отправки. Это не чистая прибыль: топлива, аренды и зарплат в системе нет, и
- * подпись на карточке об этом говорит прямо.
+ * Выручка — то, что компания выставит за период: заказы, созданные в периоде,
+ * без отменённых. Исключение — клиенты, с которыми договорились платить за
+ * доставленное (TBC Bank, TBC express): их заказы считаются по дате доставки,
+ * и имена таких клиентов подписаны под карточками, иначе цифру не объяснить.
+ *
+ * Расход остаётся по факту работы: начисления курьерам — по дате работы, рейсы
+ * межгорода — по дню отправки. Это не чистая прибыль: топлива, аренды и
+ * зарплат в системе нет, и подпись на карточке об этом говорит прямо.
  */
 function ProfitBlock({
   data,
@@ -270,6 +274,10 @@ function ProfitBlock({
     t.shiftCost > 0 && `смены ${formatMoneyShort(t.shiftCost)}`,
   ].filter(Boolean);
 
+  // Клиенты, которым счёт выставляют за доставленное: их заказы попадают в
+  // период по дате доставки, а не создания.
+  const byDelivery = data.billing?.deliveredClients ?? [];
+
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -279,8 +287,8 @@ function ProfitBlock({
           icon={<Wallet className="size-4" />}
           hint={
             t.revenueProvisional > 0
-              ? `по дате доставки · предварительно ${formatMoneyShort(t.revenueProvisional)}`
-              : `по дате доставки · ${formatNumber(t.pricedOrders)} ${plural(t.pricedOrders, "заказ", "заказа", "заказов")}`
+              ? `по созданным, без отменённых · предварительно ${formatMoneyShort(t.revenueProvisional)}`
+              : `по созданным, без отменённых · ${formatNumber(t.pricedOrders)} ${plural(t.pricedOrders, "заказ", "заказа", "заказов")}`
           }
         />
         <KpiCard
@@ -303,6 +311,16 @@ function ProfitBlock({
           hint={`маржа ${t.margin}% · без топлива, аренды и зарплат`}
         />
       </div>
+
+      {byDelivery.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Выручка считается по заказам, созданным за период, без отменённых.{" "}
+          {byDelivery
+            .map((client) => client.customerName ?? client.customerId)
+            .join(", ")}{" "}
+          — по доставленным: с ними так договорились о счёте.
+        </p>
+      )}
 
       <Card>
         <CardHeader>
