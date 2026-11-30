@@ -15,17 +15,22 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createClientTariff } from "@/lib/backend/client";
+import { useBackend } from "@/hooks/use-backend";
+import { createClientTariff, listCalculatorCities } from "@/lib/backend/client";
 import type {
+  CalculatorCity,
   ClientTariffRow,
   NewClientTariffResult,
   TariffPlanRef,
   TariffVersionDetail,
+  TariffZoneMatrix,
 } from "@/lib/backend/types";
 import { formatNumber, formatPrice, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatDayKey } from "./price-editor";
 import { parseMoney } from "./price-editing";
+import { draftFromDetail, stepLabel, toServicePrices, unsupportedRules, type ServicePricesDraft } from "./service-prices";
+import { ServicePricesEditor } from "./service-prices-editor";
 import {
   defaultRows,
   overMaxInfo,
@@ -37,6 +42,7 @@ import {
   sameForAll,
 } from "./service-sources";
 import { loadVersion } from "./version-cache";
+import { zoneHints, type ZoneHint } from "./zones";
 
 /** `2026-12-01` → `2026-11-30`. */
 function previousDay(dateKey: string): string {
@@ -57,9 +63,10 @@ function innOf(name: string): string | null {
 /**
  * Новый тариф клиента: свой план в калькуляторе с даты.
  *
- * Цены — копия выбранного плана или одна ставка за кг на все зоны. Поправить
- * отдельные ячейки можно потом в таблице цен: пока тариф не вступил в силу,
- * цены правятся на месте.
+ * Цены каждой услуги — копия выбранного плана, одна ставка за кг или за заказ
+ * на все зоны или свои шаги веса по зонам и маршрутам. Поправить отдельные
+ * ячейки можно потом в таблице цен: пока тариф не вступил в силу, цены
+ * правятся на месте.
  */
 export function NewTariffDialog({
   open,
@@ -69,6 +76,7 @@ export function NewTariffDialog({
   defaultClientId,
   earliest,
   initialClientId,
+  zones,
   onCreated,
 }: {
   open: boolean;
@@ -79,6 +87,8 @@ export function NewTariffDialog({
   defaultClientId: number;
   earliest: string | null;
   initialClientId: string | null;
+  /** Матрица зон — для своих шагов веса по зонам. */
+  zones: TariffZoneMatrix | null;
   onCreated: (result: NewClientTariffResult, clientRowId: string) => void;
 }) {
   return (
@@ -91,6 +101,7 @@ export function NewTariffDialog({
             defaultClientId={defaultClientId}
             earliest={earliest}
             initialClientId={initialClientId}
+            zones={zones}
             onCancel={() => onOpenChange(false)}
             onCreated={onCreated}
           />
@@ -106,6 +117,7 @@ function NewTariffForm({
   defaultClientId,
   earliest,
   initialClientId,
+  zones,
   onCancel,
   onCreated,
 }: {
@@ -114,6 +126,7 @@ function NewTariffForm({
   defaultClientId: number;
   earliest: string | null;
   initialClientId: string | null;
+  zones: TariffZoneMatrix | null;
   onCancel: () => void;
   onCreated: (result: NewClientTariffResult, clientRowId: string) => void;
 }) {
@@ -192,6 +205,18 @@ function NewTariffForm({
       (previous ?? rowsShown ?? []).map((row) => (row.serviceTypeId === serviceTypeId ? { ...row, ...patch } : row)),
     );
   const serviceName = (id: number) => currentDetail?.serviceTypes.find((type) => type.id === id)?.name ?? `услуга ${id}`;
+
+  // Свои шаги веса: все зоны калькулятора и города — только когда шаги кому-то выбраны.
+  const zoneList = [
+    ...new Set([
+      ...(zones?.cells.map((cell) => cell.zone) ?? []),
+      ...(currentDetail?.zoneGrids.flatMap((grid) => grid.zones) ?? []),
+    ]),
+  ].sort((a, b) => a - b);
+  const hints = zoneHints(zones, zoneList);
+  const needCities = (rowsShown ?? []).some((row) => row.choice.kind === "STEPS");
+  const cities = useBackend(() => (needCities ? listCalculatorCities() : Promise.resolve(null)), [needCities]);
+  const cityName = (id: number) => cities.data?.find((city) => city.id === id)?.name ?? `город ${id}`;
   const planLabel = (versionId: number) =>
     planOptions.find((plan) => plan.versionId === versionId)?.planName ??
     detailById.get(versionId)?.planName ??
@@ -257,6 +282,12 @@ function NewTariffForm({
   const summaryLines = (rowsShown ?? []).map((row) => {
     const name = serviceName(row.serviceTypeId);
     if (row.choice.kind === "NONE") return `${name} — нет у клиента`;
+    if (row.choice.kind === "STEPS") {
+      return (
+        `${name} — ${row.steps ? stepsSummary(row.steps, cityName) : "свои шаги веса"}` +
+        (row.surcharges ? ", с доплатами как сейчас" : "")
+      );
+    }
     if (row.choice.kind === "PER_KG" || row.choice.kind === "PER_ORDER") {
       const rate = formatPrice(parseMoney(row.rateText) ?? 0);
       return (
@@ -521,6 +552,12 @@ function NewTariffForm({
                       detail={row.choice.kind === "PLAN" ? detailById.get(row.choice.versionId) : undefined}
                       planOptions={planOptions}
                       planLabel={planLabel}
+                      newSteps={() =>
+                        draftFromDetail(currentDetail ?? { zoneGrids: [], routeRules: [] }, row.serviceTypeId, zoneList)
+                      }
+                      hints={hints}
+                      cities={cities.data ?? null}
+                      citiesError={cities.error}
                       onChange={(patch) => updateRow(row.serviceTypeId, patch)}
                       allSame={allSameAs(rowsShown, row.serviceTypeId)}
                       onSameForAll={() => setServiceRows(sameForAll(rowsShown, row.serviceTypeId))}
@@ -590,6 +627,10 @@ function ServiceRowEditor({
   detail,
   planOptions,
   planLabel,
+  newSteps,
+  hints,
+  cities,
+  citiesError,
   onChange,
   allSame,
   onSameForAll,
@@ -603,13 +644,21 @@ function ServiceRowEditor({
   detail: TariffVersionDetail | undefined;
   planOptions: TariffPlanRef[];
   planLabel: (versionId: number) => string;
+  /** Шаги для услуги, когда их выбрали: по ценам нынешнего плана. */
+  newSteps: () => ServicePricesDraft;
+  hints: Map<number, ZoneHint>;
+  cities: CalculatorCity[] | null;
+  citiesError: string | null;
   onChange: (patch: Partial<ServiceRow>) => void;
   /** Все услуги уже посчитаны так же, как эта. */
   allSame: boolean;
   /** Свою цену этой строки — всем услугам. */
   onSameForAll: () => void;
 }) {
-  const own = row.choice.kind === "PER_KG" || row.choice.kind === "PER_ORDER";
+  /** Одна своя цена — ставка за кг или за заказ. */
+  const flat = row.choice.kind === "PER_KG" || row.choice.kind === "PER_ORDER";
+  /** Цены не из плана: доплаты к ним — как у клиента сейчас. */
+  const own = flat || row.choice.kind === "STEPS";
   const value =
     row.choice.kind === "PLAN"
       ? `plan:${row.choice.versionId}`
@@ -617,17 +666,22 @@ function ServiceRowEditor({
         ? "per-kg"
         : row.choice.kind === "PER_ORDER"
           ? "per-order"
-          : "none";
+          : row.choice.kind === "STEPS"
+            ? "steps"
+            : "none";
   const choose = (next: string) => {
     if (next === "none") onChange({ choice: { kind: "NONE" } });
     else if (next === "per-kg") onChange({ choice: { kind: "PER_KG" }, surcharges: false });
     else if (next === "per-order") onChange({ choice: { kind: "PER_ORDER" }, surcharges: false });
+    else if (next === "steps") onChange({ choice: { kind: "STEPS" }, surcharges: false, steps: row.steps ?? newSteps() });
     else onChange({ choice: { kind: "PLAN", versionId: Number(next.slice(5)) }, overMaxText: "", surcharges: true });
   };
   const info = detail ? overMaxInfo(detail, row.serviceTypeId) : null;
   const surcharges = row.choice.kind === "PLAN" && detail ? surchargeLines(detail, row.serviceTypeId) : [];
   const currentSurcharges = own && currentDetail ? surchargeLines(currentDetail, row.serviceTypeId) : [];
-  const rate = own ? parseMoney(row.rateText) : null;
+  /** Цены за место и по хабам нынешнего плана: в шаги они не попадают. */
+  const dropped = row.choice.kind === "STEPS" && currentDetail ? unsupportedRules(currentDetail, row.serviceTypeId) : 0;
+  const rate = flat ? parseMoney(row.rateText) : null;
   const rateOk = rate !== null && rate > 0;
 
   return (
@@ -654,13 +708,38 @@ function ServiceRowEditor({
             ))}
           <option value="per-kg">Одна ставка за кг во всех зонах</option>
           <option value="per-order">Одна цена за заказ — любой вес, все зоны</option>
+          <option value="steps">Свои шаги веса и маршруты</option>
           <option value="none">Нет у клиента</option>
         </select>
       </div>
 
+      {row.choice.kind === "STEPS" && row.steps && (
+        <div className="space-y-2 rounded-lg bg-muted/40 p-3">
+          <p className="text-xs text-muted-foreground">
+            Заполнено ценами нынешнего плана — поменяйте то, что нужно: шаги веса («до 30 кг — одна цена, от 31 — другая»)
+            по зонам и отдельные цены для пар городов.
+          </p>
+          {dropped > 0 && (
+            <Warning>
+              В нынешнем плане у «{name}» есть цены за место или по хабам ({formatNumber(dropped)}) — в новый план они не
+              попадут.
+            </Warning>
+          )}
+          <ServicePricesEditor
+            draft={row.steps}
+            onChange={(steps) => onChange({ steps })}
+            serviceName={name}
+            hints={hints}
+            cities={cities}
+            citiesError={citiesError}
+          />
+        </div>
+      )}
+
       <div className="space-y-1.5 sm:pl-[9.5rem]">
         {own && (
           <>
+            {flat && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <Input
                 aria-label={`${name}: ${row.choice.kind === "PER_KG" ? "ставка за кг" : "цена за заказ"}`}
@@ -684,6 +763,7 @@ function ServiceRowEditor({
                 </Button>
               )}
             </div>
+            )}
             {currentSurcharges.length > 0 && (
               <label className="flex items-start gap-2 text-xs">
                 <Checkbox className="mt-0.5" checked={row.surcharges} onCheckedChange={(next) => onChange({ surcharges: next === true })} />
@@ -724,12 +804,30 @@ function ServiceRowEditor({
         {row.choice.kind === "NONE" && (
           <p className="text-xs text-muted-foreground">Заказы этой услуги калькулятор не посчитает.</p>
         )}
-        {error && (!own || row.rateText !== "") && (
+        {error && (!flat || row.rateText !== "") && (
           <p className="text-xs text-destructive">{error}</p>
         )}
       </div>
     </div>
   );
+}
+
+/** «во всех зонах: 1–30 кг: 107 142 за заказ; Ташкент → Ташкент: …» — для подтверждения. */
+function stepsSummary(draft: ServicePricesDraft, cityName: (id: number) => string): string {
+  const prices = toServicePrices(draft);
+  const steps = (list: Parameters<typeof stepLabel>[0]) => list.map((_, index) => stepLabel(list, index)).join("; ");
+  const parts: string[] = [];
+  if (prices.zones.length > 0) {
+    parts.push(
+      draft.sameForAllZones
+        ? `во всех зонах: ${steps(prices.zones[0].steps)}`
+        : prices.zones.map((zone) => `зона ${zone.zone}: ${steps(zone.steps)}`).join(" · "),
+    );
+  }
+  for (const route of prices.routes) {
+    parts.push(`${cityName(route.fromCityId)} → ${cityName(route.toCityId)}: ${steps(route.steps)}`);
+  }
+  return `свои шаги веса — ${parts.join(" · ")}`;
 }
 
 function planNameFor(row: ClientTariffRow): string {

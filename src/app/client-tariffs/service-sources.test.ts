@@ -10,6 +10,7 @@ import {
   toServiceSources,
   type ServiceRow,
 } from "./service-sources";
+import { stepRow } from "./service-prices";
 
 const cell = (extraPerKg: number): TariffPriceCell => ({
   ruleId: 1,
@@ -106,5 +107,53 @@ describe("цены по услугам", () => {
       { serviceTypeId: 2, kind: "PER_ORDER", perOrder: 80000 },
       { serviceTypeId: 4, kind: "PER_ORDER", perOrder: 80000 },
     ]);
+  });
+});
+
+describe("свои шаги веса и маршруты", () => {
+  const steps = (prices: string[][]) => prices.map(([weight, price, extra]) => stepRow(Number(weight), Number(price), Number(extra)));
+  const row = (draft: ServiceRow["steps"]): ServiceRow => ({
+    serviceTypeId: 1,
+    choice: { kind: "STEPS" },
+    rateText: "",
+    overMaxText: "",
+    surcharges: true,
+    steps: draft,
+  });
+  const draft = {
+    serviceTypeId: 1,
+    sameForAllZones: true,
+    common: steps([["1", "40000", "3000"]]),
+    zones: [0, 1].map((zone) => ({ zone, enabled: true, steps: [] })),
+    routes: [{ key: "r", fromCityId: 5, toCityId: 5, steps: steps([["1", "107142", "0"], ["31", "133928.57", "0"]]) }],
+  };
+
+  it("в запрос — зоны и маршруты, доплаты как сейчас", () => {
+    expect(rowError(row(draft), undefined)).toBeNull();
+    expect(toServiceSources([row(draft)], 81)).toEqual([
+      {
+        serviceTypeId: 1,
+        kind: "STEPS",
+        zones: [0, 1].map((zone) => ({ zone, steps: [{ weightFrom: 1, basePrice: 40000, extraPerKg: 3000 }] })),
+        routes: [
+          {
+            fromCityId: 5,
+            toCityId: 5,
+            steps: [
+              { weightFrom: 1, basePrice: 107142, extraPerKg: 0 },
+              { weightFrom: 31, basePrice: 133928.57, extraPerKg: 0 },
+            ],
+          },
+        ],
+        surchargesFromVersionId: 81,
+      },
+    ]);
+  });
+
+  it("ошибки шагов — ошибка строки", () => {
+    expect(rowError(row(undefined), undefined)).toBe("задайте шаги веса");
+    expect(rowError(row({ ...draft, routes: [{ key: "r", fromCityId: null, toCityId: 5, steps: [] }] }), undefined)).toBe(
+      "Маршрут 1: выберите города",
+    );
   });
 });

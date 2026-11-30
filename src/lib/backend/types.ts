@@ -1258,7 +1258,16 @@ export interface CalculatorOnlyClient {
 export type NewTariffServiceSource =
   | { serviceTypeId: number; kind: "PLAN"; versionId: number; overMaxPerKg?: number; surcharges: boolean }
   | { serviceTypeId: number; kind: "PER_KG"; perKg: number; surchargesFromVersionId?: number }
-  | { serviceTypeId: number; kind: "PER_ORDER"; perOrder: number; surchargesFromVersionId?: number };
+  | { serviceTypeId: number; kind: "PER_ORDER"; perOrder: number; surchargesFromVersionId?: number }
+  | {
+      serviceTypeId: number;
+      kind: "STEPS";
+      /** Шаги веса по зонам; зон, которых нет в списке, у услуги нет. */
+      zones: Array<{ zone: number; steps: TariffPriceStep[] }>;
+      /** Цены по паре городов — перекрывают зону. */
+      routes: Array<{ fromCityId: number; toCityId: number; steps: TariffPriceStep[] }>;
+      surchargesFromVersionId?: number;
+    };
 
 /** Новый тариф клиента: цены по услугам. Услуг, которых нет в списке, у клиента не будет. */
 export interface NewClientTariffInput {
@@ -1407,14 +1416,6 @@ export interface TariffPriceStep {
   weightFrom: number;
   basePrice: number;
   extraPerKg: number;
-}
-
-export interface ServicePricesInput {
-  serviceTypeId: number;
-  zones: Array<{ zone: number; steps: TariffPriceStep[] }>;
-  routes: Array<{ fromCityId: number; toCityId: number; steps: TariffPriceStep[] }>;
-  validFrom: string;
-  note: string;
 }
 
 export interface CalculatorCity {
