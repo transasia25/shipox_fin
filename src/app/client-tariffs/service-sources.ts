@@ -1,6 +1,7 @@
 import type { NewTariffServiceSource, TariffVersionDetail } from "@/lib/backend/types";
 import { formatNumber, formatPrice } from "@/lib/format";
 import { parseMoney } from "./price-editing";
+import { toServicePrices, type ServicePricesDraft } from "./service-prices";
 import { signedPrice, surchargeWeightLabel } from "./surcharge-lines";
 
 /**
@@ -13,6 +14,7 @@ export type SourceChoice =
   | { kind: "PLAN"; versionId: number }
   | { kind: "PER_KG" }
   | { kind: "PER_ORDER" }
+  | { kind: "STEPS" }
   | { kind: "NONE" };
 
 /** Строка услуги, как её заполняют в окне. */
@@ -25,6 +27,8 @@ export interface ServiceRow {
   overMaxText: string;
   /** Брать доплаты и скидки: для PLAN — этого плана, для своей цены — нынешнего плана клиента. */
   surcharges: boolean;
+  /** Свои шаги веса и маршруты — для STEPS. */
+  steps?: ServicePricesDraft;
 }
 
 /** Источник цен услуги — в том виде, в каком его ждёт сервер. */
@@ -92,6 +96,10 @@ export function surchargeLines(detail: TariffVersionDetail, serviceTypeId: numbe
 
 /** Что не так со строкой; `null` — всё в порядке. */
 export function rowError(row: ServiceRow, detail: TariffVersionDetail | undefined): string | null {
+  if (row.choice.kind === "STEPS") {
+    if (!row.steps) return "задайте шаги веса";
+    return toServicePrices(row.steps).errors[0] ?? null;
+  }
   if (row.choice.kind === "PER_KG" || row.choice.kind === "PER_ORDER") {
     const rate = parseMoney(row.rateText);
     if (rate !== null && rate > 0) return null;
@@ -137,6 +145,10 @@ export function toServiceSources(rows: ServiceRow[], currentVersionId: number): 
       return [
         { serviceTypeId: row.serviceTypeId, kind: "PER_ORDER", perOrder: parseMoney(row.rateText) ?? 0, ...surcharges },
       ];
+    }
+    if (row.choice.kind === "STEPS") {
+      const prices = row.steps ? toServicePrices(row.steps) : { zones: [], routes: [] };
+      return [{ serviceTypeId: row.serviceTypeId, kind: "STEPS", zones: prices.zones, routes: prices.routes, ...surcharges }];
     }
     const overMax = row.overMaxText.trim() === "" ? null : parseMoney(row.overMaxText);
     return [

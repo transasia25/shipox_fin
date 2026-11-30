@@ -75,7 +75,7 @@ function sameSteps(a: StepRow[], b: StepRow[]): boolean {
  * цена на его первом весе, так что считается всё так же, как сейчас.
  */
 export function draftFromDetail(
-  detail: TariffVersionDetail,
+  detail: Pick<TariffVersionDetail, "zoneGrids" | "routeRules">,
   serviceTypeId: number,
   allZones: number[],
 ): ServicePricesDraft {
