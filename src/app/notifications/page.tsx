@@ -64,7 +64,8 @@ export default function NotificationsPage() {
   // Свой период, а не общий период платформы: тот стоит на отчётном месяце, а
   // очередь живёт сегодняшним днём — на общем периоде экран выглядел пустым.
   const [range, setRange] = useState<string>("0");
-  const [status, setStatus] = useState<"" | NotificationStatus>("");
+  // «Не дошло» — не статус, а отдельный отбор: причина бывает и у снятых.
+  const [status, setStatus] = useState<"" | NotificationStatus | "UNDELIVERED">("");
   const [search, setSearch] = useState("");
   const [token, setToken] = useState(0);
 
@@ -96,7 +97,11 @@ export default function NotificationsPage() {
     () =>
       listNotifications({
         ...window,
-        ...(status ? { status } : {}),
+        ...(status === "UNDELIVERED"
+          ? { undelivered: true }
+          : status
+            ? { status }
+            : {}),
         ...query,
         limit: 500,
       }),
@@ -105,6 +110,11 @@ export default function NotificationsPage() {
 
   const rows = messages.data ?? [];
   const summary = stats.data;
+  // «Не дошло» — это все строки с причиной: и сбой отправки, и скрытый номер,
+  // и заказ без телефона. На экране их считают вместе, а разбирают по причине.
+  const undelivered = summary?.byFailure.reduce((sum, row) => sum + row.count, 0) ?? 0;
+  const optedOutCount =
+    summary?.byFailure.find((row) => row.failure === "OPTED_OUT")?.count ?? 0;
 
   const stopWriting = async (row: NotificationMessage) => {
     try {
@@ -142,7 +152,7 @@ export default function NotificationsPage() {
         header: "Статус",
         accessorFn: (row) => row.status,
         cell: ({ row }) => {
-          const { status: value, error } = row.original;
+          const { status: value } = row.original;
           return (
             <div className="space-y-0.5">
               <Badge
@@ -158,10 +168,21 @@ export default function NotificationsPage() {
               >
                 {STATUS_LABEL[value]}
               </Badge>
-              {error && <div className="max-w-56 text-xs text-muted-foreground">{error}</div>}
+
             </div>
           );
         },
+      },
+      {
+        id: "failure",
+        header: "Причина",
+        accessorFn: (row) => row.error ?? "",
+        cell: ({ row }) =>
+          row.original.error ? (
+            <span className="text-sm text-muted-foreground">{row.original.error}</span>
+          ) : (
+            <span className="text-muted-foreground/50">—</span>
+          ),
       },
       {
         id: "recipient",
@@ -262,17 +283,24 @@ export default function NotificationsPage() {
             hint={`дневной предел ${formatNumber(summary.dailyLimit)} ${plural(summary.dailyLimit, "сообщение", "сообщения", "сообщений")}`}
           />
           <KpiCard
-            label="Не вышло"
-            value={formatNumber(summary.failed)}
-            tone={summary.failed > 0 ? "negative" : undefined}
+            label="Не дошло"
+            value={formatNumber(undelivered)}
+            tone={undelivered > 0 ? "negative" : undefined}
             icon={<TriangleAlert className="size-4" />}
-            hint="причина видна в строке"
+            hint={
+              summary.byFailure.length > 0
+                ? summary.byFailure
+                    .slice(0, 3)
+                    .map((row) => `${row.text.toLocaleLowerCase("ru")} ${formatNumber(row.count)}`)
+                    .join(" · ")
+                : "все сообщения дошли"
+            }
           />
           <KpiCard
-            label="Пропущено"
-            value={formatNumber(summary.skipped)}
+            label="Отказались"
+            value={formatNumber(optedOutCount)}
             icon={<BellOff className="size-4" />}
-            hint="отказ от рассылки или событие устарело"
+            hint="просили не писать — им больше не пишем"
           />
         </div>
       )}
@@ -292,10 +320,11 @@ export default function NotificationsPage() {
             <Label className="text-xs text-muted-foreground">Статус</Label>
             <SelectField
               value={status}
-              onChange={(next) => setStatus(next as "" | NotificationStatus)}
-              className="min-w-48"
+              onChange={(next) => setStatus(next as "" | NotificationStatus | "UNDELIVERED")}
+              className="min-w-52"
               options={[
                 { value: "", label: "Все" },
+                { value: "UNDELIVERED", label: "Не дошло — все причины" },
                 { value: "QUEUED", label: "В очереди" },
                 { value: "SENT", label: "Ушло" },
                 { value: "FAILED", label: "Не вышло" },

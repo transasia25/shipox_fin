@@ -248,8 +248,24 @@ export interface FinanceProfit {
 /** Чем отправлено сообщение: личный аккаунт Telegram или бот. */
 export type NotificationChannel = "TELEGRAM_USER" | "TELEGRAM_BOT";
 
-/** Что стало с сообщением. `SKIPPED` — решили не отправлять, причина в `error`. */
+/** Что стало с сообщением. `SKIPPED` — решили не отправлять, причина в `failure`. */
 export type NotificationStatus = "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
+
+/**
+ * Почему сообщение не дошло.
+ *
+ * Половина причин — не сбой, а свойство Telegram: у получателя закрыт поиск по
+ * номеру или его там нет вовсе. С такими клиентами связываются иначе.
+ */
+export type NotificationFailure =
+  | "NO_PHONE"
+  | "OPTED_OUT"
+  | "NOT_IN_TELEGRAM"
+  | "PRIVACY"
+  | "BLOCKED"
+  | "RATE_LIMIT"
+  | "STALE"
+  | "OTHER";
 
 /** Одно сообщение получателю. */
 export interface NotificationMessage {
@@ -265,6 +281,8 @@ export interface NotificationMessage {
   text: string;
   status: NotificationStatus;
   attempts: number;
+  /** Почему не дошло. `null` — дойти ещё не пыталось. */
+  failure: NotificationFailure | null;
   error: string | null;
   queuedAt: string;
   sendAfter: string;
@@ -283,7 +301,8 @@ export interface NotificationStats {
   sent: number;
   failed: number;
   skipped: number;
-  byEvent: Array<{ event: string; count: number }>;
+  /** Кому не дошло и почему: по этому списку звонят. */
+  byFailure: Array<{ failure: NotificationFailure; text: string; count: number }>;
 }
 
 export interface UnmatchedClient {

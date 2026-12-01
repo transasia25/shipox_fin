@@ -45,6 +45,7 @@ import type {
   PricingSummary,
   ShipoxOrderRow,
   SyncState,
+  NotificationFailure,
   NotificationMessage,
   NotificationStats,
   NotificationStatus,
@@ -293,6 +294,9 @@ export function listClientOrders(
 export function listNotifications(
   query: PricingPeriod & {
     status?: NotificationStatus;
+    failure?: NotificationFailure;
+    /** Только те, до кого не дошло, — с любой причиной. */
+    undelivered?: boolean;
     phone?: string;
     orderNumber?: string;
     limit?: number;
