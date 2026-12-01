@@ -32,14 +32,6 @@ import {
   toDateInputValue,
 } from "@/lib/format";
 
-/** Событие заказа человеческим языком: коды Shipox получателю ничего не говорят. */
-const EVENT_LABEL: Record<string, string> = {
-  dispatched: "Передан курьеру",
-  // Прежние события очереди: по ним больше не пишем, но старые строки читаются.
-  out_for_delivery: "Курьер выехал",
-  completed: "Доставлен",
-};
-
 const STATUS_LABEL: Record<NotificationStatus, string> = {
   QUEUED: "в очереди",
   SENT: "ушло",
@@ -172,12 +164,6 @@ export default function NotificationsPage() {
         },
       },
       {
-        id: "event",
-        header: "Событие",
-        accessorFn: (row) => row.event,
-        cell: ({ row }) => EVENT_LABEL[row.original.event] ?? row.original.event,
-      },
-      {
         id: "recipient",
         header: "Получатель",
         accessorFn: (row) => row.recipientName ?? "",
@@ -267,13 +253,7 @@ export default function NotificationsPage() {
             label="В очереди"
             value={formatNumber(summary.queued)}
             icon={<MessageCircle className="size-4" />}
-            hint={
-              summary.byEvent.length > 0
-                ? summary.byEvent
-                    .map((row) => `${EVENT_LABEL[row.event] ?? row.event} ${formatNumber(row.count)}`)
-                    .join(" · ")
-                : undefined
-            }
+            hint="по статусу «передан курьеру», одно сообщение на заказ"
           />
           <KpiCard
             label="Ушло сегодня"
