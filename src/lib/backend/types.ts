@@ -243,6 +243,49 @@ export interface FinanceProfit {
   };
 }
 
+// ─────────────── Уведомления получателям ───────────────
+
+/** Чем отправлено сообщение: личный аккаунт Telegram или бот. */
+export type NotificationChannel = "TELEGRAM_USER" | "TELEGRAM_BOT";
+
+/** Что стало с сообщением. `SKIPPED` — решили не отправлять, причина в `error`. */
+export type NotificationStatus = "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
+
+/** Одно сообщение получателю. */
+export interface NotificationMessage {
+  id: string;
+  orderId: string | null;
+  orderNumber: string;
+  customerId: string | null;
+  /** Код события заказа: out_for_delivery, completed, … */
+  event: string;
+  channel: NotificationChannel;
+  phone: string;
+  recipientName: string | null;
+  text: string;
+  status: NotificationStatus;
+  attempts: number;
+  error: string | null;
+  queuedAt: string;
+  sendAfter: string;
+  sentAt: string | null;
+}
+
+/** Сводка по очереди уведомлений. */
+export interface NotificationStats {
+  /** Отправка включена. Выключена — сообщения только копятся. */
+  sending: boolean;
+  /** Очередь собирается по событиям заказов. */
+  collecting: boolean;
+  dailyLimit: number;
+  sentToday: number;
+  queued: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  byEvent: Array<{ event: string; count: number }>;
+}
+
 export interface UnmatchedClient {
   shipoxCustomerId: string;
   shipoxCustomerName: string;

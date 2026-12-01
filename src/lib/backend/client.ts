@@ -45,6 +45,9 @@ import type {
   PricingSummary,
   ShipoxOrderRow,
   SyncState,
+  NotificationMessage,
+  NotificationStats,
+  NotificationStatus,
   UnmatchedClient,
   User,
   UserRole,
@@ -282,6 +285,33 @@ export function listClientOrders(
   query: PricingWindow & { customerId: string; limit?: number },
 ): Promise<PricingClientOrder[]> {
   return request("/pricing/client-orders", { params: query });
+}
+
+// ─────────────── Уведомления получателям ───────────────
+
+/** Очередь уведомлений: кому, что и чем закончилось. */
+export function listNotifications(
+  query: PricingPeriod & {
+    status?: NotificationStatus;
+    phone?: string;
+    orderNumber?: string;
+    limit?: number;
+  } = {},
+): Promise<NotificationMessage[]> {
+  return request("/notifications", { params: query });
+}
+
+/** Сводка по очереди: сколько ушло, ждёт и не вышло. */
+export function getNotificationStats(period: PricingPeriod = {}): Promise<NotificationStats> {
+  return request("/notifications/stats", { params: period });
+}
+
+/** Больше не писать на этот номер; его сообщения из очереди снимаются. */
+export function optOutNotifications(body: {
+  phone: string;
+  reason?: string;
+}): Promise<{ phone: string; removed: number }> {
+  return request("/notifications/opt-out", { method: "POST", body: JSON.stringify(body) });
 }
 
 export function listUnmatchedClients(): Promise<UnmatchedClient[]> {

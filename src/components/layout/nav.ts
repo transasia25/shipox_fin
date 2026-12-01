@@ -1,6 +1,7 @@
 import {
   Download,
   LayoutDashboard,
+  MessageCircle,
   Package,
   PackageCheck,
   PackageSearch,
@@ -82,6 +83,14 @@ export const NAV: NavItem[] = [
   { href: "/clients", label: "Клиенты и расчёты", icon: Users, roles: OFFICE },
   // Цены клиентов: только офису, как и расчёты с клиентами.
   { href: "/client-tariffs", label: "Тарифы клиентов", icon: Tags, roles: OFFICE },
+  // Уведомления получателям: тексты видит офис, а диспетчер — потому что по
+  // ним звонят, когда курьер «уже везёт», а клиента нет на месте.
+  {
+    href: "/notifications",
+    label: "Уведомления",
+    icon: MessageCircle,
+    roles: ["ADMIN", "ACCOUNTANT", "FINANCIER", "DISPATCHER", "VIEWER"],
+  },
   { href: "/exports", label: "Выгрузки", icon: Download, roles: OFFICE },
   { href: "/users", label: "Пользователи", icon: UserCog, roles: ["ADMIN"] },
 ];

@@ -1,0 +1,324 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { BellOff, MessageCircle, Send, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
+import { DataTable } from "@/components/data-table/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui-kit/error-state";
+import { KpiCard } from "@/components/ui-kit/kpi-card";
+import { PageHeader } from "@/components/ui-kit/page-header";
+import { SelectField } from "@/components/ui-kit/select-field";
+import { useBackend } from "@/hooks/use-backend";
+import {
+  getNotificationStats,
+  listNotifications,
+  optOutNotifications,
+} from "@/lib/backend/client";
+import type { NotificationMessage, NotificationStatus } from "@/lib/backend/types";
+import { formatDateTime, formatNumber, plural } from "@/lib/format";
+import { useFinanceStore } from "@/lib/store";
+
+/** Событие заказа человеческим языком: коды Shipox получателю ничего не говорят. */
+const EVENT_LABEL: Record<string, string> = {
+  out_for_delivery: "Курьер выехал",
+  completed: "Доставлен",
+  picked_up: "Забрали",
+  picked_up_auto: "Забрали",
+  in_transit: "Уехал в межгород",
+  recipient_mobile_no_response: "Не дозвонились",
+};
+
+const STATUS_LABEL: Record<NotificationStatus, string> = {
+  QUEUED: "в очереди",
+  SENT: "ушло",
+  FAILED: "не вышло",
+  SKIPPED: "пропущено",
+};
+
+/** Телефон читаемо: 998901234567 → +998 90 123-45-67. */
+function formatPhone(phone: string): string {
+  const match = /^998(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(phone);
+  return match ? `+998 ${match[1]} ${match[2]}-${match[3]}-${match[4]}` : `+${phone}`;
+}
+
+/**
+ * Уведомления получателям: что уходит клиентам и что не ушло.
+ *
+ * Экран нужен раньше самой рассылки. Пока отправка выключена, сообщения только
+ * копятся — и по этому списку видно, сколько их в день, какие тексты получит
+ * человек и сколько заказов отсеялось без телефона. Включать рассылку вслепую
+ * нельзя: в Telegram у неё цена в виде блокировки номера.
+ */
+export default function NotificationsPage() {
+  const period = useFinanceStore((s) => s.period);
+  const [status, setStatus] = useState<"" | NotificationStatus>("");
+  const [search, setSearch] = useState("");
+  const [token, setToken] = useState(0);
+
+  const window = { from: period.from, to: period.to };
+  const query = useMemo(() => {
+    const trimmed = search.trim();
+    // Длинная цифровая строка — это номер заказа, короткая — телефон.
+    const digits = trimmed.replace(/\D+/g, "");
+    if (!trimmed) return {};
+    return digits.length >= 11 && trimmed.startsWith("9")
+      ? { phone: trimmed }
+      : digits.length > 9
+        ? { orderNumber: trimmed }
+        : { phone: trimmed };
+  }, [search]);
+
+  const stats = useBackend(
+    () => getNotificationStats(window),
+    [window.from, window.to, token],
+  );
+  const messages = useBackend(
+    () =>
+      listNotifications({
+        ...window,
+        ...(status ? { status } : {}),
+        ...query,
+        limit: 500,
+      }),
+    [window.from, window.to, status, query.phone, query.orderNumber, token],
+  );
+
+  const rows = messages.data ?? [];
+  const summary = stats.data;
+
+  const stopWriting = async (row: NotificationMessage) => {
+    try {
+      const result = await optOutNotifications({ phone: row.phone, reason: "по просьбе клиента" });
+      toast.success(
+        result.removed > 0
+          ? `${formatPhone(result.phone)} — больше не пишем, снято из очереди ${result.removed}`
+          : `${formatPhone(result.phone)} — больше не пишем`,
+      );
+      setToken((value) => value + 1);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Не удалось записать отказ");
+    }
+  };
+
+  const columns = useMemo<ColumnDef<NotificationMessage, unknown>[]>(
+    () => [
+      {
+        id: "queuedAt",
+        header: "Время",
+        accessorFn: (row) => row.queuedAt,
+        cell: ({ row }) => (
+          <div className="whitespace-nowrap">
+            <div>{formatDateTime(row.original.queuedAt)}</div>
+            {row.original.sentAt && (
+              <div className="text-xs text-muted-foreground">
+                ушло {formatDateTime(row.original.sentAt)}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "status",
+        header: "Статус",
+        accessorFn: (row) => row.status,
+        cell: ({ row }) => {
+          const { status: value, error } = row.original;
+          return (
+            <div className="space-y-0.5">
+              <Badge
+                variant={
+                  value === "SENT"
+                    ? "secondary"
+                    : value === "FAILED"
+                      ? "destructive"
+                      : value === "SKIPPED"
+                        ? "outline"
+                        : "default"
+                }
+              >
+                {STATUS_LABEL[value]}
+              </Badge>
+              {error && <div className="max-w-56 text-xs text-muted-foreground">{error}</div>}
+            </div>
+          );
+        },
+      },
+      {
+        id: "event",
+        header: "Событие",
+        accessorFn: (row) => row.event,
+        cell: ({ row }) => EVENT_LABEL[row.original.event] ?? row.original.event,
+      },
+      {
+        id: "recipient",
+        header: "Получатель",
+        accessorFn: (row) => row.recipientName ?? "",
+        cell: ({ row }) => (
+          <div className="space-y-0.5">
+            <div>{row.original.recipientName ?? "без имени"}</div>
+            <div className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {formatPhone(row.original.phone)}
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: "order",
+        header: "Заказ",
+        accessorFn: (row) => row.orderNumber,
+        cell: ({ row }) => (
+          <Link
+            href={`/orders/${encodeURIComponent(row.original.orderNumber)}`}
+            className="tabular-nums underline-offset-2 hover:underline"
+          >
+            {row.original.orderNumber}
+          </Link>
+        ),
+      },
+      {
+        id: "text",
+        header: "Текст сообщения",
+        accessorFn: (row) => row.text,
+        cell: ({ row }) => (
+          <p className="max-w-xl text-sm whitespace-pre-line text-muted-foreground">
+            {row.original.text}
+          </p>
+        ),
+      },
+      {
+        id: "actions",
+        header: "",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Больше не писать на этот номер"
+            onClick={() => void stopWriting(row.original)}
+          >
+            <BellOff className="size-4" />
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Уведомления клиентам"
+        description="Что уходит получателю в Telegram, когда курьер выехал и когда заказ доставлен. Сообщения собираются из истории заказа: статус, время перехода и курьер."
+      />
+
+      {summary && !summary.sending && (
+        <Card className="flex flex-wrap items-center gap-2 border-amber-500/40 bg-amber-500/5 p-4 text-sm">
+          <TriangleAlert className="size-4 text-amber-600 dark:text-amber-400" />
+          <span>
+            {summary.collecting
+              ? "Отправка выключена: сообщения только копятся, никому ничего не уходит."
+              : "Сбор и отправка выключены: очередь не пополняется."}
+          </span>
+          <span className="text-muted-foreground">
+            Так и задумано, пока мы смотрим объём и тексты.
+          </span>
+        </Card>
+      )}
+
+      {stats.error ? (
+        <ErrorState message={stats.error} onRetry={stats.reload} />
+      ) : !summary ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-24" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard
+            label="В очереди"
+            value={formatNumber(summary.queued)}
+            icon={<MessageCircle className="size-4" />}
+            hint={
+              summary.byEvent.length > 0
+                ? summary.byEvent
+                    .map((row) => `${EVENT_LABEL[row.event] ?? row.event} ${formatNumber(row.count)}`)
+                    .join(" · ")
+                : undefined
+            }
+          />
+          <KpiCard
+            label="Ушло сегодня"
+            value={formatNumber(summary.sentToday)}
+            icon={<Send className="size-4" />}
+            hint={`дневной предел ${formatNumber(summary.dailyLimit)} ${plural(summary.dailyLimit, "сообщение", "сообщения", "сообщений")}`}
+          />
+          <KpiCard
+            label="Не вышло"
+            value={formatNumber(summary.failed)}
+            tone={summary.failed > 0 ? "negative" : undefined}
+            icon={<TriangleAlert className="size-4" />}
+            hint="причина видна в строке"
+          />
+          <KpiCard
+            label="Пропущено"
+            value={formatNumber(summary.skipped)}
+            icon={<BellOff className="size-4" />}
+            hint="отказ от рассылки или событие устарело"
+          />
+        </div>
+      )}
+
+      <Card className="gap-3 p-4">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Статус</Label>
+            <SelectField
+              value={status}
+              onChange={(next) => setStatus(next as "" | NotificationStatus)}
+              className="min-w-48"
+              options={[
+                { value: "", label: "Все" },
+                { value: "QUEUED", label: "В очереди" },
+                { value: "SENT", label: "Ушло" },
+                { value: "FAILED", label: "Не вышло" },
+                { value: "SKIPPED", label: "Пропущено" },
+              ]}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Телефон или номер заказа</Label>
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="998901234567 или 9944522494920"
+              className="h-9 w-64"
+            />
+          </div>
+        </div>
+      </Card>
+
+      {messages.error ? (
+        <ErrorState message={messages.error} onRetry={messages.reload} />
+      ) : messages.loading && rows.length === 0 ? (
+        <Skeleton className="h-64" />
+      ) : (
+        <DataTable
+          data={rows}
+          columns={columns}
+          initialSorting={[{ id: "queuedAt", desc: true }]}
+          emptyMessage="За период сообщений нет"
+          pageSize={25}
+        />
+      )}
+    </div>
+  );
+}
