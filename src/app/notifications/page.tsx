@@ -23,17 +23,21 @@ import {
   optOutNotifications,
 } from "@/lib/backend/client";
 import type { NotificationMessage, NotificationStatus } from "@/lib/backend/types";
-import { formatDateTime, formatNumber, plural } from "@/lib/format";
-import { useFinanceStore } from "@/lib/store";
+import {
+  endOfDayISO,
+  formatDateTime,
+  formatNumber,
+  plural,
+  startOfDayISO,
+  toDateInputValue,
+} from "@/lib/format";
 
 /** Событие заказа человеческим языком: коды Shipox получателю ничего не говорят. */
 const EVENT_LABEL: Record<string, string> = {
+  dispatched: "Передан курьеру",
+  // Прежние события очереди: по ним больше не пишем, но старые строки читаются.
   out_for_delivery: "Курьер выехал",
   completed: "Доставлен",
-  picked_up: "Забрали",
-  picked_up_auto: "Забрали",
-  in_transit: "Уехал в межгород",
-  recipient_mobile_no_response: "Не дозвонились",
 };
 
 const STATUS_LABEL: Record<NotificationStatus, string> = {
@@ -57,13 +61,29 @@ function formatPhone(phone: string): string {
  * человек и сколько заказов отсеялось без телефона. Включать рассылку вслепую
  * нельзя: в Telegram у неё цена в виде блокировки номера.
  */
+/** Какой кусок времени показываем. Очередь — экран «сейчас», а не отчётный период. */
+const RANGES = [
+  { value: "0", label: "Сегодня" },
+  { value: "6", label: "Неделя" },
+  { value: "29", label: "Месяц" },
+] as const;
+
 export default function NotificationsPage() {
-  const period = useFinanceStore((s) => s.period);
+  // Свой период, а не общий период платформы: тот стоит на отчётном месяце, а
+  // очередь живёт сегодняшним днём — на общем периоде экран выглядел пустым.
+  const [range, setRange] = useState<string>("0");
   const [status, setStatus] = useState<"" | NotificationStatus>("");
   const [search, setSearch] = useState("");
   const [token, setToken] = useState(0);
 
-  const window = { from: period.from, to: period.to };
+  const window = useMemo(() => {
+    const today = new Date();
+    const first = new Date(today.getTime() - Number(range) * 86_400_000);
+    return {
+      from: startOfDayISO(toDateInputValue(first.toISOString())),
+      to: endOfDayISO(toDateInputValue(today.toISOString())),
+    };
+  }, [range]);
   const query = useMemo(() => {
     const trimmed = search.trim();
     // Длинная цифровая строка — это номер заказа, короткая — телефон.
@@ -216,7 +236,7 @@ export default function NotificationsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Уведомления клиентам"
-        description="Что уходит получателю в Telegram, когда курьер выехал и когда заказ доставлен. Сообщения собираются из истории заказа: статус, время перехода и курьер."
+        description="Что уходит получателю в Telegram, когда заказ передан курьеру. Сообщение двуязычное, со ссылкой на отслеживание; собирается из истории заказа."
       />
 
       {summary && !summary.sending && (
@@ -279,6 +299,15 @@ export default function NotificationsPage() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Период</Label>
+            <SelectField
+              value={range}
+              onChange={setRange}
+              className="min-w-40"
+              options={RANGES.map((item) => ({ value: item.value, label: item.label }))}
+            />
+          </div>
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Статус</Label>
             <SelectField
