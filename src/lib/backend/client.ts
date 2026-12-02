@@ -48,6 +48,8 @@ import type {
   NotificationFailure,
   NotificationMessage,
   NotificationStats,
+  TelegramAccountState,
+  TelegramLoginStep,
   NotificationStatus,
   UnmatchedClient,
   User,
@@ -316,6 +318,54 @@ export function optOutNotifications(body: {
   reason?: string;
 }): Promise<{ phone: string; removed: number }> {
   return request("/notifications/opt-out", { method: "POST", body: JSON.stringify(body) });
+}
+
+// ─────────── Аккаунт Telegram для уведомлений ───────────
+
+/** Подключён ли аккаунт, идёт ли отправка и чем закончилась последняя попытка. */
+export function getTelegramAccount(): Promise<TelegramAccountState> {
+  return request("/notifications/telegram");
+}
+
+/** Шаг 1: запросить код на номер аккаунта. */
+export function connectTelegram(body: {
+  apiId: number;
+  apiHash: string;
+  phone: string;
+}): Promise<{ step: "code" }> {
+  return request("/notifications/telegram/connect", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Шаг 2: код из Telegram. Ответ «password» — включена двухэтапная аутентификация. */
+export function submitTelegramCode(code: string): Promise<TelegramLoginStep> {
+  return request("/notifications/telegram/code", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+/** Шаг 3: пароль двухэтапной аутентификации. */
+export function submitTelegramPassword(password: string): Promise<TelegramAccountState> {
+  return request("/notifications/telegram/password", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+}
+
+/** Включить или остановить отправку. Очередь копится в любом случае. */
+export function setTelegramSending(enabled: boolean): Promise<TelegramAccountState> {
+  return request("/notifications/telegram/sending", {
+    method: "POST",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+/** Отключить аккаунт: строка входа удаляется, отправка останавливается. */
+export function disconnectTelegram(): Promise<void> {
+  return request("/notifications/telegram", { method: "DELETE" });
 }
 
 export function listUnmatchedClients(): Promise<UnmatchedClient[]> {

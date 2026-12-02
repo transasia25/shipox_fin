@@ -305,6 +305,26 @@ export interface NotificationStats {
   byFailure: Array<{ failure: NotificationFailure; text: string; count: number }>;
 }
 
+/** Состояние аккаунта Telegram, с которого уходят сообщения. */
+export interface TelegramAccountState {
+  connected: boolean;
+  phone: string | null;
+  username: string | null;
+  /** Идёт ли отправка. Выключена — очередь копится, но никому ничего не уходит. */
+  sendingEnabled: boolean;
+  /** Отправка остановлена до этого момента: Telegram счёл рассылку спамом. */
+  silentUntil: string | null;
+  lastError: string | null;
+  connectedAt: string | null;
+  connectedBy: string | null;
+}
+
+/** Чем закончился шаг входа: нужен код, нужен пароль или готово. */
+export type TelegramLoginStep =
+  | { step: "code" }
+  | { step: "password" }
+  | { step: "done"; state: TelegramAccountState };
+
 export interface UnmatchedClient {
   shipoxCustomerId: string;
   shipoxCustomerName: string;

@@ -19,9 +19,12 @@ import { SelectField } from "@/components/ui-kit/select-field";
 import { useBackend } from "@/hooks/use-backend";
 import {
   getNotificationStats,
+  getTelegramAccount,
   listNotifications,
   optOutNotifications,
 } from "@/lib/backend/client";
+import { useSession } from "@/lib/session";
+import { TelegramAccountCard } from "./telegram-account";
 import type { NotificationMessage, NotificationStatus } from "@/lib/backend/types";
 import {
   endOfDayISO,
@@ -88,6 +91,14 @@ export default function NotificationsPage() {
         ? { orderNumber: trimmed }
         : { phone: trimmed };
   }, [search]);
+
+  const session = useSession();
+  // Аккаунт — доступ к Telegram целиком, поэтому карточку видит только админ.
+  const isAdmin = session.status === "signed-in" && session.user.role === "ADMIN";
+  const account = useBackend(
+    () => (isAdmin ? getTelegramAccount() : Promise.resolve(null)),
+    [isAdmin, token],
+  );
 
   const stats = useBackend(
     () => getNotificationStats(window),
@@ -245,6 +256,14 @@ export default function NotificationsPage() {
         title="Уведомления клиентам"
         description="Что уходит получателю в Telegram, когда заказ передан курьеру. Сообщение двуязычное, со ссылкой на отслеживание; собирается из истории заказа."
       />
+
+      {isAdmin && (
+        <TelegramAccountCard
+          state={account.data}
+          loading={account.loading}
+          onChanged={() => setToken((value) => value + 1)}
+        />
+      )}
 
       {summary && !summary.sending && (
         <Card className="flex flex-wrap items-center gap-2 border-amber-500/40 bg-amber-500/5 p-4 text-sm">
