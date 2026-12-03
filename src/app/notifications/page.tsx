@@ -56,30 +56,38 @@ function formatPhone(phone: string): string {
  * человек и сколько заказов отсеялось без телефона. Включать рассылку вслепую
  * нельзя: в Telegram у неё цена в виде блокировки номера.
  */
-/** Какой кусок времени показываем. Очередь — экран «сейчас», а не отчётный период. */
-const RANGES = [
-  { value: "0", label: "Сегодня" },
-  { value: "6", label: "Неделя" },
-  { value: "29", label: "Месяц" },
+/** День в формате поля ввода даты. */
+function dayValue(shiftDays = 0): string {
+  return toDateInputValue(new Date(Date.now() + shiftDays * 86_400_000).toISOString());
+}
+
+/** Быстрые периоды рядом с полями дат: ими пользуются чаще, чем календарём. */
+const QUICK = [
+  { label: "Сегодня", from: () => dayValue(), to: () => dayValue() },
+  { label: "Вчера", from: () => dayValue(-1), to: () => dayValue(-1) },
+  { label: "7 дней", from: () => dayValue(-6), to: () => dayValue() },
+  { label: "30 дней", from: () => dayValue(-29), to: () => dayValue() },
 ] as const;
 
 export default function NotificationsPage() {
   // Свой период, а не общий период платформы: тот стоит на отчётном месяце, а
   // очередь живёт сегодняшним днём — на общем периоде экран выглядел пустым.
-  const [range, setRange] = useState<string>("0");
+  const [from, setFrom] = useState(() => dayValue());
+  const [to, setTo] = useState(() => dayValue());
   // «Не дошло» — не статус, а отдельный отбор: причина бывает и у снятых.
   const [status, setStatus] = useState<"" | NotificationStatus | "UNDELIVERED">("");
   const [search, setSearch] = useState("");
   const [token, setToken] = useState(0);
 
-  const window = useMemo(() => {
-    const today = new Date();
-    const first = new Date(today.getTime() - Number(range) * 86_400_000);
-    return {
-      from: startOfDayISO(toDateInputValue(first.toISOString())),
-      to: endOfDayISO(toDateInputValue(today.toISOString())),
-    };
-  }, [range]);
+  // Пустое поле — граница не задана: «с 1 декабря и до сих пор» должно
+  // работать, не заставляя выбирать вторую дату.
+  const window = useMemo(
+    () => ({
+      from: from ? startOfDayISO(from) : undefined,
+      to: to ? endOfDayISO(to) : undefined,
+    }),
+    [from, to],
+  );
   const query = useMemo(() => {
     const trimmed = search.trim();
     // Длинная цифровая строка — это номер заказа, короткая — телефон.
@@ -327,13 +335,48 @@ export default function NotificationsPage() {
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Период</Label>
-            <SelectField
-              value={range}
-              onChange={setRange}
-              className="min-w-40"
-              options={RANGES.map((item) => ({ value: item.value, label: item.label }))}
+            <Label className="text-xs text-muted-foreground" htmlFor="notify-from">
+              С какого дня
+            </Label>
+            <Input
+              id="notify-from"
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(event) => setFrom(event.target.value)}
+              className="h-9 w-40"
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground" htmlFor="notify-to">
+              По какой
+            </Label>
+            <Input
+              id="notify-to"
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(event) => setTo(event.target.value)}
+              className="h-9 w-40"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5 pb-0.5">
+            {QUICK.map((item) => {
+              const active = from === item.from() && to === item.to();
+              return (
+                <Button
+                  key={item.label}
+                  size="sm"
+                  variant={active ? "secondary" : "ghost"}
+                  onClick={() => {
+                    setFrom(item.from());
+                    setTo(item.to());
+                  }}
+                >
+                  {item.label}
+                </Button>
+              );
+            })}
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Статус</Label>
