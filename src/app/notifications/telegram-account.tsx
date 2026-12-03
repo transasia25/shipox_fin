@@ -58,7 +58,12 @@ export function TelegramAccountCard({
   if (loading && !state) return <Skeleton className="h-24" />;
   if (!state) return null;
 
-  const silent = state.silentUntil ? new Date(state.silentUntil) > new Date() : false;
+  // Две независимые остановки: отправка и поиск людей по номеру. Кончилась
+  // квота поиска — тем, кого уже нашли, сообщения идут по-прежнему, и путать
+  // это с «всё встало» нельзя.
+  const paused = (until: string | null) => (until ? new Date(until) > new Date() : false);
+  const sendPaused = paused(state.sendPausedUntil);
+  const resolvePaused = paused(state.resolvePausedUntil);
 
   return (
     <>
@@ -75,13 +80,16 @@ export function TelegramAccountCard({
               ) : (
                 <Badge variant="outline">не подключён</Badge>
               )}
-              {state.connected && state.sendingEnabled && !silent && (
+              {state.connected && state.sendingEnabled && !sendPaused && (
                 <Badge>
                   <Send className="size-3.5" />
                   отправляет
                 </Badge>
               )}
-              {silent && <Badge variant="destructive">остановлен Telegram</Badge>}
+              {sendPaused && <Badge variant="destructive">отправка остановлена</Badge>}
+              {resolvePaused && !sendPaused && (
+                <Badge variant="outline">поиск новых номеров на паузе</Badge>
+              )}
             </div>
             <p className="text-sm text-muted-foreground">
               {state.connected
@@ -138,17 +146,31 @@ export function TelegramAccountCard({
           </div>
         </div>
 
-        {state.lastError && (
+        {state.sendLastError && (
           <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
             <div>
-              <div>{state.lastError}</div>
-              {silent && state.silentUntil && (
+              <div>{state.sendLastError}</div>
+              {sendPaused && state.sendPausedUntil && (
                 <div className="text-muted-foreground">
-                  Отправка молчит до {formatDateTime(state.silentUntil)}. Включите её вручную, когда
-                  разберётесь, — сообщения из очереди не потеряны.
+                  Отправка молчит до {formatDateTime(state.sendPausedUntil)}. Сообщения из очереди
+                  не потеряны.
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {state.resolveLastError && (
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div>
+              <div>{state.resolveLastError}</div>
+              <div className="text-muted-foreground">
+                {resolvePaused && state.resolvePausedUntil
+                  ? `Новые номера не ищем до ${formatDateTime(state.resolvePausedUntil)} — тем, кого уже нашли, сообщения уходят по-прежнему.`
+                  : "Поиск новых номеров возобновлён."}
+              </div>
             </div>
           </div>
         )}

@@ -307,7 +307,11 @@ export default function NotificationsPage() {
             label="Ушло сегодня"
             value={formatNumber(summary.sentToday)}
             icon={<Send className="size-4" />}
-            hint={`дневной предел ${formatNumber(summary.dailyLimit)} ${plural(summary.dailyLimit, "сообщение", "сообщения", "сообщений")}`}
+            hint={
+              summary.waitingRetry
+                ? `предел ${formatNumber(summary.dailyLimit)} в сутки · ждут повтора ${formatNumber(summary.waitingRetry)}`
+                : `дневной предел ${formatNumber(summary.dailyLimit)} ${plural(summary.dailyLimit, "сообщение", "сообщения", "сообщений")}`
+            }
           />
           <KpiCard
             label="Не дошло"
@@ -324,10 +328,14 @@ export default function NotificationsPage() {
             }
           />
           <KpiCard
-            label="Отказались"
-            value={formatNumber(optedOutCount)}
+            label="Знаем в Telegram"
+            value={formatNumber(summary.peers?.resolved ?? 0)}
             icon={<BellOff className="size-4" />}
-            hint="просили не писать — им больше не пишем"
+            hint={
+              summary.runtime
+                ? `без поиска ушло ${formatNumber(summary.runtime.cached)} · отказались ${formatNumber(optedOutCount)}`
+                : `отказались ${formatNumber(optedOutCount)}`
+            }
           />
         </div>
       )}

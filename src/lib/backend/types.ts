@@ -303,6 +303,20 @@ export interface NotificationStats {
   skipped: number;
   /** Кому не дошло и почему: по этому списку звонят. */
   byFailure: Array<{ failure: NotificationFailure; text: string; count: number }>;
+  /** Ждут следующей попытки: ограничение или обрыв, не отказ. */
+  waitingRetry?: number;
+  /** Память о найденных: сколько номеров разобрано и с каким итогом. */
+  peers?: { resolved: number; notRegistered: number; privacy: number; retryWait: number };
+  /** Счётчики текущего запуска: обнуляются при перезапуске сервиса. */
+  runtime?: {
+    sent: number;
+    failed: number;
+    /** Отправок без обращения к поиску — ради этого и держим память. */
+    cached: number;
+    resolved: number;
+    absent: number;
+    waited: number;
+  };
 }
 
 /** Состояние аккаунта Telegram, с которого уходят сообщения. */
@@ -312,9 +326,17 @@ export interface TelegramAccountState {
   username: string | null;
   /** Идёт ли отправка. Выключена — очередь копится, но никому ничего не уходит. */
   sendingEnabled: boolean;
-  /** Отправка остановлена до этого момента: Telegram счёл рассылку спамом. */
-  silentUntil: string | null;
-  lastError: string | null;
+  /**
+   * Паузы раздельные: Telegram ограничивает поиск людей по номеру и отправку
+   * сообщений независимо. Кончилась квота поиска — тем, кого уже нашли,
+   * сообщения идут по-прежнему.
+   */
+  sendPausedUntil: string | null;
+  sendLastError: string | null;
+  resolvePausedUntil: string | null;
+  resolveLastError: string | null;
+  lastSendAt: string | null;
+  lastResolveAt: string | null;
   connectedAt: string | null;
   connectedBy: string | null;
 }
