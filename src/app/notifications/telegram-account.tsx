@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, LogOut, Send, TriangleAlert } from "lucide-react";
+import { CheckCircle2, LogOut, Send, TriangleAlert, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import {
   setTelegramSending,
   submitTelegramCode,
   submitTelegramPassword,
+  syncTelegramPeers,
 } from "@/lib/backend/client";
 import type { TelegramAccountState } from "@/lib/backend/types";
 import { formatDateTime } from "@/lib/format";
@@ -54,6 +55,7 @@ export function TelegramAccountCard({
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   if (loading && !state) return <Skeleton className="h-24" />;
   if (!state) return null;
@@ -64,6 +66,9 @@ export function TelegramAccountCard({
   const paused = (until: string | null) => (until ? new Date(until) > new Date() : false);
   const sendPaused = paused(state.sendPausedUntil);
   const resolvePaused = paused(state.resolvePausedUntil);
+  // Путей поиска два, и ограничивают их раздельно: пока открыт хотя бы один,
+  // очередь двигается. Одна общая строка однажды скрыла, что встало всё.
+  const bookPaused = paused(state.importPausedUntil);
 
   return (
     <>
@@ -88,7 +93,10 @@ export function TelegramAccountCard({
               )}
               {sendPaused && <Badge variant="destructive">отправка остановлена</Badge>}
               {resolvePaused && !sendPaused && (
-                <Badge variant="outline">поиск новых номеров на паузе</Badge>
+                <Badge variant="outline">прямой поиск по номеру на паузе</Badge>
+              )}
+              {bookPaused && !sendPaused && (
+                <Badge variant="outline">адресная книга исчерпана</Badge>
               )}
             </div>
             <p className="text-sm text-muted-foreground">
@@ -119,6 +127,32 @@ export function TelegramAccountCard({
                 />
                 Отправлять сообщения
               </label>
+            )}
+            {state.connected && (
+              <Button
+                variant="outline"
+                disabled={syncing}
+                title="Перенести в память тех, кого аккаунт уже знает: контакты и переписки. Квота поиска не тратится."
+                onClick={async () => {
+                  setSyncing(true);
+                  try {
+                    const result = await syncTelegramPeers();
+                    toast.success(
+                      `В памяти знакомых: ${result.saved}. Им сообщения уходят без поиска по номеру.`,
+                    );
+                    onChanged();
+                  } catch (error) {
+                    toast.error(
+                      error instanceof Error ? error.message : "Не удалось прочитать контакты",
+                    );
+                  } finally {
+                    setSyncing(false);
+                  }
+                }}
+              >
+                <Users className="size-4" />
+                Знакомые
+              </Button>
             )}
             <Button variant={state.connected ? "outline" : "default"} onClick={() => setOpen(true)}>
               {state.connected ? "Подключить заново" : "Подключить аккаунт"}
@@ -165,14 +199,35 @@ export function TelegramAccountCard({
           <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div>
-              <div>{state.resolveLastError}</div>
+              <div>Прямой поиск по номеру: {state.resolveLastError}</div>
               <div className="text-muted-foreground">
                 {resolvePaused && state.resolvePausedUntil
-                  ? `Новые номера не ищем до ${formatDateTime(state.resolvePausedUntil)} — тем, кого уже нашли, сообщения уходят по-прежнему.`
-                  : "Поиск новых номеров возобновлён."}
+                  ? `Не ищем до ${formatDateTime(state.resolvePausedUntil)}. Тем, кого уже знаем, сообщения уходят по-прежнему.`
+                  : "Прямой поиск работает."}
               </div>
             </div>
           </div>
+        )}
+
+        {state.importLastError && (
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div>
+              <div>Адресная книга: {state.importLastError}</div>
+              <div className="text-muted-foreground">
+                {bookPaused && state.importPausedUntil
+                  ? `Второй путь поиска закрыт до ${formatDateTime(state.importPausedUntil)}. Прямой поиск по номеру при этом продолжает работать.`
+                  : "Второй путь поиска доступен."}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {state.peersSyncedAt && (
+          <p className="text-xs text-muted-foreground">
+            Знакомые аккаунта перенесены в память {formatDateTime(state.peersSyncedAt)} — им
+            сообщения уходят без обращения к поиску.
+          </p>
         )}
       </Card>
 

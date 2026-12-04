@@ -335,6 +335,16 @@ export interface TelegramAccountState {
   sendLastError: string | null;
   resolvePausedUntil: string | null;
   resolveLastError: string | null;
+  /**
+   * Адресная книга — второй путь поиска, со своей суточной квотой.
+   *
+   * Показывается отдельно от прямого поиска: когда кончается она, прямой поиск
+   * работает, и очередь двигается. Общая строка однажды скрыла обратное.
+   */
+  importPausedUntil: string | null;
+  importLastError: string | null;
+  /** Когда в память последний раз переносили знакомых аккаунта. */
+  peersSyncedAt: string | null;
   lastSendAt: string | null;
   lastResolveAt: string | null;
   connectedAt: string | null;

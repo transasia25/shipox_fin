@@ -363,6 +363,16 @@ export function setTelegramSending(enabled: boolean): Promise<TelegramAccountSta
   });
 }
 
+/**
+ * Перенести в память знакомых аккаунта.
+ *
+ * Контакты и переписки Telegram отдаёт без квоты поиска: кому уже писали, тому
+ * сообщение уходит сразу.
+ */
+export function syncTelegramPeers(): Promise<{ known: number; saved: number }> {
+  return request("/notifications/telegram/sync-peers", { method: "POST" });
+}
+
 /** Отключить аккаунт: строка входа удаляется, отправка останавливается. */
 export function disconnectTelegram(): Promise<void> {
   return request("/notifications/telegram", { method: "DELETE" });
