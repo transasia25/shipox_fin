@@ -19,7 +19,14 @@ import { useBackend } from "@/hooks/use-backend";
 import { getOrdersStats, listCities, listCustomers, listOrders } from "@/lib/backend/client";
 import type { ShipoxOrderRow } from "@/lib/backend/types";
 import { Money } from "@/components/ui-kit/money";
-import { formatDateTime, formatNumber, formatWeight, plural } from "@/lib/format";
+import {
+  formatDateTime,
+  formatNumber,
+  formatAiWeight,
+  formatPercent,
+  formatWeight,
+  plural,
+} from "@/lib/format";
 import { pickupReceipt } from "@/lib/courier-payouts";
 import { useFinanceStore } from "@/lib/store";
 
@@ -188,11 +195,20 @@ export default function OrdersPage() {
       {
         id: "cargo",
         header: "Груз",
-        accessorFn: (r) => r.chargeableWeight,
+        accessorFn: (r) => r.aiWeight?.weightKg ?? r.chargeableWeight,
         meta: { align: "right" },
         cell: ({ row }) => (
           <div className="whitespace-nowrap tabular-nums">
-            {formatWeight(row.original.chargeableWeight)}
+            {row.original.aiWeight?.weightKg != null ? (
+              <span
+                title={`Оценка ИИ${row.original.aiWeight.confidence === "low" ? " (неточно)" : ""}. Вес в Shipox: ${formatWeight(row.original.weight)}`}
+              >
+                <AiDot />
+                {formatAiWeight(row.original.aiWeight.weightKg)}
+              </span>
+            ) : (
+              formatWeight(row.original.chargeableWeight)
+            )}
             <span className="text-muted-foreground">
               {" · "}
               {row.original.pieceCount}{" "}
@@ -200,6 +216,37 @@ export default function OrdersPage() {
             </span>
           </div>
         ),
+      },
+      {
+        // ВРЕМЕННО: сверка веса ИИ с весом в Shipox. Убрать, когда вес ИИ войдёт в расчёт.
+        id: "weightDeviation",
+        header: "Откл. веса ИИ",
+        // Сортировка по модулю расхождения: и «больше», и «меньше» чем в Shipox — расхождение.
+        accessorFn: (r) =>
+          r.aiWeight?.weightKg != null ? Math.abs(r.aiWeight.weightKg - r.weight) : null,
+        sortDescFirst: true,
+        sortUndefined: "last",
+        meta: { align: "right" },
+        cell: ({ row }) => {
+          const ai = row.original.aiWeight?.weightKg;
+          if (ai == null) return <span className="text-muted-foreground">—</span>;
+          const actual = row.original.weight;
+          const diff = ai - actual;
+          const sign = diff > 0 ? "+" : diff < 0 ? "−" : "";
+          const percent = actual > 0 ? ` (${sign}${formatPercent(Math.abs(diff / actual) * 100)})` : "";
+          return (
+            <span
+              className={`whitespace-nowrap tabular-nums ${
+                diff === 0 ? "text-muted-foreground" : diff > 0 ? "text-amber-600" : "text-sky-600"
+              }`}
+              title={`Вес ИИ ${formatAiWeight(ai)}, в Shipox ${formatWeight(actual)}`}
+            >
+              {sign}
+              {formatAiWeight(Math.abs(diff))}
+              {percent}
+            </span>
+          );
+        },
       },
       {
         id: "rule",
@@ -260,6 +307,12 @@ export default function OrdersPage() {
               {formatWeight(stats.data.chargeableWeightKg)}
             </strong>
           </span>
+          {orders.data?.items.some((r) => r.aiWeight?.weightKg != null) && (
+            <span className="text-muted-foreground">
+              <AiDot />
+              вес оценён ИИ по описанию
+            </span>
+          )}
         </div>
       )}
 
@@ -362,6 +415,7 @@ export default function OrdersPage() {
             columns={columns}
             onRowClick={(row) => router.push(`/orders/${row.orderNumber}`)}
             pageSize={PAGE_SIZE}
+            initialSorting={[{ id: "weightDeviation", desc: true }]}
             emptyMessage="За выбранный период заказов нет"
           />
 
@@ -396,6 +450,17 @@ export default function OrdersPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** Метка веса, оценённого ИИ: без неё вес из Shipox. */
+function AiDot() {
+  return (
+    <span
+      role="img"
+      aria-label="Оценка ИИ"
+      className="mr-1.5 inline-block size-2 rounded-full bg-violet-500 align-middle"
+    />
   );
 }
 

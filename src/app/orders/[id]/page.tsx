@@ -9,11 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui-kit/error-state";
+import { Money } from "@/components/ui-kit/money";
 import { PageHeader } from "@/components/ui-kit/page-header";
 import { useBackend } from "@/hooks/use-backend";
 import { getOrder } from "@/lib/backend/client";
 import type { OrderEvent } from "@/lib/backend/types";
-import { formatDate, formatDateTime, formatNumber, formatWeight, plural } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber, formatAiWeight, formatWeight, plural } from "@/lib/format";
 import { legLabel } from "@/lib/transit";
 import {
   LEG_LABEL,
@@ -154,12 +155,42 @@ export default function OrderDetailPage({ params }: PageProps<"/orders/[id]">) {
               value={`${order.pieceCount} ${plural(order.pieceCount, "место", "места", "мест")}`}
             />
             <Row label="Фактический вес" value={formatWeight(order.weight)} />
+            {order.aiWeight && order.aiWeight.weightKg !== null && (
+              <Row
+                label={`${order.aiWeight.sources.length > 0 ? "Фактический вес из открытых источников" : "Оценка веса ИИ"}${order.aiWeight.confidence === "low" ? " (неточно)" : ""}`}
+                value={formatAiWeight(order.aiWeight.weightKg)}
+              />
+            )}
+            {/* Временная строка: пока проверяем, как модель оценивает вес. */}
+            {order.aiWeight && (
+              <div className="space-y-1">
+                <div className="text-muted-foreground">Источник веса</div>
+                {order.aiWeight.sources.length === 0 && <div>—</div>}
+                {order.aiWeight.sources.map((url) => (
+                  <a
+                    key={url}
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block truncate text-xs underline"
+                  >
+                    {url}
+                  </a>
+                ))}
+              </div>
+            )}
             <Row label="Объёмный вес" value={formatWeight(order.volumetricWeight)} muted />
             <Row
               label="Оплачиваемый вес"
               value={formatWeight(order.chargeableWeight)}
               strong
             />
+            {order.description !== undefined && (
+              <div className="space-y-1">
+                <div className="text-muted-foreground">Описание товара / Особые инструкции</div>
+                <div className="whitespace-pre-wrap break-words">{order.description ?? "—"}</div>
+              </div>
+            )}
             {dimensions && <Row label="Габариты" value={dimensions} muted />}
             <Separator />
             <Row
@@ -168,11 +199,37 @@ export default function OrderDetailPage({ params }: PageProps<"/orders/[id]">) {
               muted
             />
             <Row
-              label="Итоговая цена"
-              value={order.amount === null ? "—" : formatNumber(order.amount)}
-              muted
-              hint="Значение Shipox. Стоимость доставки считается на нашей стороне"
+              label="К оплате"
+              strong
+              value={
+                order.price?.status === "PRICED" && order.price.amount !== null ? (
+                  <Money value={Number(order.price.amount)} withCurrency />
+                ) : (
+                  "нет цены"
+                )
+              }
+              hint={
+                order.price?.status === "PRICED"
+                  ? order.price.source === "DEFAULT_PLAN"
+                    ? "Предварительно: клиента ещё нет в калькуляторе"
+                    : order.price.source === "LOCAL_RULE"
+                      ? "Отдельная машина: цена по нашему правилу"
+                      : "Считает наш тарификатор"
+                  : (order.price?.error ?? "Стоимость ещё не рассчитана")
+              }
             />
+            {order.price?.aiAmount != null && order.price.status === "PRICED" && order.price.amount !== null && (
+              <Row
+                label="К оплате по весу ИИ"
+                value={<Money value={Number(order.price.aiAmount)} withCurrency />}
+                hint={(() => {
+                  const diff = Number(order.price.aiAmount) - Number(order.price.amount);
+                  const pct = Number(order.price.amount) > 0 ? (diff / Number(order.price.amount)) * 100 : null;
+                  const sign = diff > 0 ? "+" : diff < 0 ? "−" : "";
+                  return `Разница: ${sign}${formatNumber(Math.abs(Math.round(diff)))} сум${pct === null ? "" : ` (${sign}${formatNumber(Math.abs(Math.round(pct * 10) / 10))}%)`}. Для сравнения, в счёт не идёт`;
+                })()}
+              />
+            )}
           </CardContent>
         </Card>
 

@@ -39,6 +39,23 @@ export interface ShipoxOrderRow {
   /** Действующие приёмки на складах. Кто забрал — см. pickupReceipt. */
   receipts: ReceiptSummary[];
   pickUpWarehouse: string | null;
+  /**
+   * «Описание товара / Особые инструкции» из Shipox. Поля `description` и
+   * `aiWeight` приходят только у клиентов, для которых включена оценка веса.
+   */
+  description?: string | null;
+  /** Оценка веса по описанию. null — ещё не считалась. */
+  aiWeight?: AiWeight | null;
+}
+
+export interface AiWeight {
+  /** null — по описанию вес определить нельзя. */
+  weightKg: number | null;
+  confidence: "high" | "medium" | "low";
+  /** Объяснение модели, откуда взят вес. null — у ранних оценок. */
+  basis: string | null;
+  /** Страницы из веб-поиска. Пусто — оценка без интернета или ничего не нашлось. */
+  sources: string[];
 }
 
 /** Приёмка на складе в ответах по заказам. */
@@ -112,6 +129,10 @@ export type PricingSource = "MATCHED" | "DEFAULT_PLAN" | "MANUAL" | "LOCAL_RULE"
 /** Расчёт стоимости доставки для клиента. */
 export interface OrderPrice {
   amount: string | null;
+  /** Для сравнения: цена по весу от ИИ. Основную не заменяет. */
+  aiAmount?: string | null;
+  /** Оплачиваемый вес, с которым посчитана aiAmount. */
+  aiWeightUsed?: number | null;
   currency: string;
   status: PricingStatus;
   source: PricingSource;

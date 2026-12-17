@@ -77,7 +77,11 @@ export default function ClientsPage() {
   const [detail, setDetail] = useState<PricingClientRow | null>(null);
 
   const summary = useBackend(
-    () => getPricingSummary({ ...window, basis, excludeCancelled: excludeCancelled || undefined }),
+    (signal) =>
+      getPricingSummary(
+        { ...window, basis, excludeCancelled: excludeCancelled || undefined },
+        signal,
+      ),
     [window.from, window.to, basis, excludeCancelled],
   );
   const unmatched = useBackend(() => listUnmatchedClients(), []);

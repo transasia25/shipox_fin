@@ -48,6 +48,13 @@ export function formatWeight(kg: number): string {
   return `${decimalFormatter.format(kg)} кг`;
 }
 
+const gramFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
+
+/** Вес от ИИ — с точностью до грамма: по весу считают тариф, округлять заранее нельзя. */
+export function formatAiWeight(kg: number): string {
+  return `${gramFormatter.format(kg)} кг`;
+}
+
 export function formatPercent(value: number): string {
   return `${decimalFormatter.format(value)}%`;
 }

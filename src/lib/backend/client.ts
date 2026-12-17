@@ -138,7 +138,8 @@ async function request<T>(path: string, init?: RequestInit & { params?: Params }
           : { "Content-Type": "application/json", ...rest.headers },
       cache: "no-store",
     });
-  } catch {
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
     // Сеть не ответила вовсе — чаще всего бэкенд просто не запущен.
     throw new ApiError(
       `Бэкенд недоступен по адресу ${BASE_URL}. Запустите его: cd backend && npm run start:dev`,
@@ -279,8 +280,11 @@ export function setRouteCost(
 }
 
 /** Сколько каждый клиент должен заплатить за период. */
-export function getPricingSummary(window: PricingWindow = {}): Promise<PricingSummary> {
-  return request("/pricing/summary", { params: window });
+export function getPricingSummary(
+  window: PricingWindow = {},
+  signal?: AbortSignal,
+): Promise<PricingSummary> {
+  return request("/pricing/summary", { params: window, signal });
 }
 
 /** Заказы одного клиента за период со стоимостью по каждому. */
