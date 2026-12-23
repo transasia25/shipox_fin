@@ -21,20 +21,22 @@ interface Loaded<T> {
  * данных с текущим, а не переключается вручную в начале эффекта: так нет
  * лишнего рендера на каждый запрос.
  */
-export function useBackend<T>(load: () => Promise<T>, deps: unknown[]) {
+export function useBackend<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[]) {
   const [reloadToken, setReloadToken] = useState(0);
   const key = `${JSON.stringify(deps)}#${reloadToken}`;
   const [loaded, setLoaded] = useState<Loaded<T>>({ key: "", data: null, error: null });
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
 
-    load()
+    load(controller.signal)
       .then((data) => {
         if (!cancelled) setLoaded({ key, data, error: null });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        if ((error as Error)?.name === "AbortError") return;
         const message =
           error instanceof ApiError
             ? error.message
@@ -43,6 +45,7 @@ export function useBackend<T>(load: () => Promise<T>, deps: unknown[]) {
       });
 
     return () => {
+      controller.abort();
       cancelled = true;
     };
     // `load` — новая функция на каждый рендер, поэтому в зависимости не идёт:

@@ -138,7 +138,8 @@ async function request<T>(path: string, init?: RequestInit & { params?: Params }
           : { "Content-Type": "application/json", ...rest.headers },
       cache: "no-store",
     });
-  } catch {
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
     // Сеть не ответила вовсе — чаще всего бэкенд просто не запущен.
     throw new ApiError(
       `Бэкенд недоступен по адресу ${BASE_URL}. Запустите его: cd backend && npm run start:dev`,
@@ -181,6 +182,8 @@ export interface OrdersQuery extends Params {
   unpriced?: boolean;
   /** Только заказы без действующей приёмки на складе. */
   unreceived?: boolean;
+  /** Только заказы со спорным весом: описание есть, веса по нему нет. */
+  disputedWeight?: boolean;
   page?: number;
   size?: number;
 }
@@ -191,6 +194,26 @@ export function listOrders(query: OrdersQuery = {}): Promise<Page<ShipoxOrderRow
 
 export function getOrder(id: string): Promise<ShipoxOrderDetail> {
   return request(`/orders/${encodeURIComponent(id)}`);
+}
+
+/**
+ * Вес товара вручную: ложится на описание — на все заказы с ним, прошлые и
+ * будущие. Возвращает обновлённую карточку.
+ */
+export function setOrderWeight(
+  id: string,
+  weightKg: number,
+  dimsCm?: number[],
+): Promise<ShipoxOrderDetail> {
+  return request(`/orders/${encodeURIComponent(id)}/weight`, {
+    method: "PUT",
+    body: JSON.stringify({ weightKg, dimsCm }),
+  });
+}
+
+/** Убрать ручной вес: снова действует найденный или вес Shipox. */
+export function resetOrderWeight(id: string): Promise<ShipoxOrderDetail> {
+  return request(`/orders/${encodeURIComponent(id)}/weight`, { method: "DELETE" });
 }
 
 export function getOrdersStats(query: OrdersQuery = {}): Promise<OrdersStats> {
@@ -279,8 +302,11 @@ export function setRouteCost(
 }
 
 /** Сколько каждый клиент должен заплатить за период. */
-export function getPricingSummary(window: PricingWindow = {}): Promise<PricingSummary> {
-  return request("/pricing/summary", { params: window });
+export function getPricingSummary(
+  window: PricingWindow = {},
+  signal?: AbortSignal,
+): Promise<PricingSummary> {
+  return request("/pricing/summary", { params: window, signal });
 }
 
 /** Заказы одного клиента за период со стоимостью по каждому. */
