@@ -33,6 +33,7 @@ import {
 } from "@/lib/backend/client";
 import type { PricingBasis, PricingClientOrder, PricingClientRow } from "@/lib/backend/types";
 import {
+  formatAmount,
   formatDate,
   formatDateRange,
   formatMoneyShort,
@@ -146,6 +147,15 @@ export default function ClientsPage() {
             <Money value={row.original.total} className="font-medium" />
             {row.original.provisional && <Badge variant="outline">предв.</Badge>}
           </div>
+        ),
+      },
+      {
+        id: "totalShipox",
+        header: "По весу Shipox",
+        accessorFn: (r) => r.totalShipox,
+        meta: { align: "right" },
+        cell: ({ row }) => (
+          <ShipoxPrice value={row.original.totalShipox} diff={row.original.diffByItem} />
         ),
       },
       {
@@ -277,6 +287,9 @@ export default function ClientsPage() {
                 `${formatNumber(totals?.priced ?? 0)} из ${formatNumber(totals?.orders ?? 0)} посчитано` +
                 (totals?.provisionalAmount
                   ? ` · предварительно ${formatMoneyShort(totals.provisionalAmount)}`
+                  : "") +
+                (totals?.diffByItem
+                  ? ` · по весу Shipox ${formatMoneyShort(totals.amountShipox)}, разница ${signedMoney(totals.diffByItem)}`
                   : "")
               }
             />
@@ -481,6 +494,23 @@ function ClientOrders({
           ),
       },
       {
+        id: "shipoxAmount",
+        header: "По весу Shipox",
+        accessorFn: (r) => r.shipoxAmount ?? -1,
+        meta: { align: "right" },
+        cell: ({ row }) =>
+          !row.original.byItem || row.original.shipoxAmount === null ? (
+            <span className="text-muted-foreground/50">—</span>
+          ) : (
+            <div className="space-y-0.5">
+              <ShipoxPrice value={row.original.shipoxAmount} diff={row.original.diffByItem ?? 0} />
+              <div className="text-right text-xs text-muted-foreground">
+                {formatWeight(row.original.shipoxWeightKg)}
+              </div>
+            </div>
+          ),
+      },
+      {
         id: "courier",
         header: "Курьеры",
         accessorFn: (r) => r.courierCost,
@@ -530,7 +560,15 @@ function ClientOrders({
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard label="К оплате" value={formatMoneyShort(client.total)} />
+            <KpiCard
+              label="К оплате"
+              value={formatMoneyShort(client.total)}
+              hint={
+                client.diffByItem
+                  ? `по весу Shipox ${formatMoneyShort(client.totalShipox)}, разница ${signedMoney(client.diffByItem)}`
+                  : undefined
+              }
+            />
             <KpiCard
               label="Курьеры"
               value={formatMoneyShort(client.courierCost)}
@@ -643,6 +681,26 @@ function TransitCost({ order }: { order: PricingClientOrder }) {
         {order.sharePct !== null && ` · ${formatPercent(order.sharePct)}`}
         {order.transitRuns > 1 && ` · ${order.transitRuns} рейса`}
       </div>
+    </div>
+  );
+}
+
+/** Разница со знаком: «+12 тыс сум», «−3 тыс сум». */
+function signedMoney(value: number): string {
+  return `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatMoneyShort(Math.abs(value))}`;
+}
+
+/** Цена по весу Shipox — для сравнения; под ней разница: счёт минус она. */
+function ShipoxPrice({ value, diff }: { value: number; diff: number }) {
+  return (
+    <div className="space-y-0.5 text-right">
+      <Money value={value} className="text-muted-foreground" />
+      {diff !== 0 && (
+        <div className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          {diff > 0 ? "+" : "−"}
+          {formatAmount(Math.abs(diff))}
+        </div>
+      )}
     </div>
   );
 }

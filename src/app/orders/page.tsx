@@ -17,18 +17,19 @@ import { PageHeader } from "@/components/ui-kit/page-header";
 import { SelectField } from "@/components/ui-kit/select-field";
 import { useBackend } from "@/hooks/use-backend";
 import { getOrdersStats, listCities, listCustomers, listOrders } from "@/lib/backend/client";
-import type { ShipoxOrderRow } from "@/lib/backend/types";
+import type { ShipoxOrderRow, WeightOrigin } from "@/lib/backend/types";
 import { Money } from "@/components/ui-kit/money";
 import {
   formatDateTime,
   formatNumber,
   formatAiWeight,
-  formatPercent,
   formatWeight,
   plural,
 } from "@/lib/format";
 import { pickupReceipt } from "@/lib/courier-payouts";
 import { useFinanceStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import { weightLabel } from "@/lib/weight";
 
 const PAGE_SIZE = 50;
 
@@ -42,6 +43,7 @@ export default function OrdersPage() {
   const [search, setSearch] = useState("");
   const [unpriced, setUnpriced] = useState(false);
   const [unreceived, setUnreceived] = useState(false);
+  const [disputedWeight, setDisputedWeight] = useState(false);
   const [page, setPage] = useState(0);
 
   const window = { from: period.from, to: period.to };
@@ -53,6 +55,7 @@ export default function OrdersPage() {
     search: search.trim() || undefined,
     unpriced: unpriced || undefined,
     unreceived: unreceived || undefined,
+    disputedWeight: disputedWeight || undefined,
   };
   const filterKey = JSON.stringify(filters);
 
@@ -201,10 +204,23 @@ export default function OrdersPage() {
           <div className="whitespace-nowrap tabular-nums">
             {row.original.aiWeight?.weightKg != null ? (
               <span
-                title={`Оценка ИИ${row.original.aiWeight.confidence === "low" ? " (неточно)" : ""}. Вес в Shipox: ${formatWeight(row.original.weight)}`}
+                title={`${weightLabel(row.original.aiWeight)}. Вес в Shipox: ${formatWeight(row.original.weight)}`}
               >
-                <AiDot />
+                <AiDot origin={row.original.aiWeight.origin} />
                 {formatAiWeight(row.original.aiWeight.weightKg)}
+              </span>
+            ) : row.original.weightDisputed ? (
+              <span title="Вес спорный: товар не нашёлся ни на сайтах, ни среди похожих. Указан вес Shipox — проверьте и укажите вручную в карточке заказа.">
+                <span className="mr-1.5 rounded bg-amber-100 px-1 py-px text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                  спорный
+                </span>
+                {formatWeight(row.original.chargeableWeight)}
+              </span>
+            ) : row.original.weightLight ? (
+              <span
+                title={`Лёгкий товар (${row.original.weightLight}): до 3 кг цена одна, точный вес не нужен. Указан вес Shipox.`}
+              >
+                {formatWeight(row.original.chargeableWeight)}
               </span>
             ) : (
               formatWeight(row.original.chargeableWeight)
@@ -216,37 +232,6 @@ export default function OrdersPage() {
             </span>
           </div>
         ),
-      },
-      {
-        // ВРЕМЕННО: сверка веса ИИ с весом в Shipox. Убрать, когда вес ИИ войдёт в расчёт.
-        id: "weightDeviation",
-        header: "Откл. веса ИИ",
-        // Сортировка по модулю расхождения: и «больше», и «меньше» чем в Shipox — расхождение.
-        accessorFn: (r) =>
-          r.aiWeight?.weightKg != null ? Math.abs(r.aiWeight.weightKg - r.weight) : null,
-        sortDescFirst: true,
-        sortUndefined: "last",
-        meta: { align: "right" },
-        cell: ({ row }) => {
-          const ai = row.original.aiWeight?.weightKg;
-          if (ai == null) return <span className="text-muted-foreground">—</span>;
-          const actual = row.original.weight;
-          const diff = ai - actual;
-          const sign = diff > 0 ? "+" : diff < 0 ? "−" : "";
-          const percent = actual > 0 ? ` (${sign}${formatPercent(Math.abs(diff / actual) * 100)})` : "";
-          return (
-            <span
-              className={`whitespace-nowrap tabular-nums ${
-                diff === 0 ? "text-muted-foreground" : diff > 0 ? "text-amber-600" : "text-sky-600"
-              }`}
-              title={`Вес ИИ ${formatAiWeight(ai)}, в Shipox ${formatWeight(actual)}`}
-            >
-              {sign}
-              {formatAiWeight(Math.abs(diff))}
-              {percent}
-            </span>
-          );
-        },
       },
       {
         id: "rule",
@@ -307,10 +292,10 @@ export default function OrdersPage() {
               {formatWeight(stats.data.chargeableWeightKg)}
             </strong>
           </span>
-          {orders.data?.items.some((r) => r.aiWeight?.weightKg != null) && (
+          {orders.data?.items.some((r) => r.aiWeight?.origin === "site") && (
             <span className="text-muted-foreground">
-              <AiDot />
-              вес оценён ИИ по описанию
+              <AiDot origin="site" />
+              вес с сайта магазина
             </span>
           )}
         </div>
@@ -401,6 +386,16 @@ export default function OrdersPage() {
             />
             Без приёмки на складе
           </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox
+              checked={disputedWeight}
+              onCheckedChange={(value) => {
+                setDisputedWeight(value === true);
+                setPage(0);
+              }}
+            />
+            Спорный вес
+          </label>
         </div>
       </Card>
 
@@ -415,7 +410,6 @@ export default function OrdersPage() {
             columns={columns}
             onRowClick={(row) => router.push(`/orders/${row.orderNumber}`)}
             pageSize={PAGE_SIZE}
-            initialSorting={[{ id: "weightDeviation", desc: true }]}
             emptyMessage="За выбранный период заказов нет"
           />
 
@@ -453,13 +447,14 @@ export default function OrdersPage() {
   );
 }
 
-/** Метка веса, оценённого ИИ: без неё вес из Shipox. */
-function AiDot() {
+/** Точка у веса, найденного на сайте магазина. У ручного и примерного веса точки нет. */
+function AiDot({ origin, className }: { origin: WeightOrigin; className?: string }) {
+  if (origin !== "site") return null;
   return (
     <span
       role="img"
-      aria-label="Оценка ИИ"
-      className="mr-1.5 inline-block size-2 rounded-full bg-violet-500 align-middle"
+      aria-label="Вес с сайта магазина"
+      className={cn("mr-1.5 inline-block size-2 rounded-full bg-violet-500 align-middle", className)}
     />
   );
 }

@@ -46,6 +46,44 @@ export interface ShipoxOrderRow {
   description?: string | null;
   /** Оценка веса по описанию. null — ещё не считалась. */
   aiWeight?: AiWeight | null;
+  /**
+   * Вес спорный: описание есть, а не нашлось ни веса (вручную, сайты,
+   * похожие), ни габаритов. В расчёте остаётся вес Shipox.
+   */
+  weightDisputed?: boolean;
+  /**
+   * Товар заведомо лёгкий (до 3 кг цена одна) — почему: «в описании 50 мл»,
+   * «вид: сыворотка для лица». Тогда вес не спорный, в расчёте вес Shipox.
+   */
+  weightLight?: string | null;
+  /** Объёмный вес по габаритам: вручную, иначе Shipox, иначе с сайта. */
+  volume?: OrderVolume | null;
+  /** Оплачиваемый вес по товару — по нему считается цена «по весу ИИ». */
+  chargeable?: Chargeable | null;
+}
+
+/** Больший из фактического веса товара и объёмного. */
+export interface Chargeable {
+  weightKg: number;
+  by: "actual" | "volume";
+  actualKg: number | null;
+  volumeKg: number | null;
+  /** Чего не нашлось: взято то, что есть. */
+  missing: "actual" | "volume" | null;
+  /** Габариты были, но объёмный больше веса в 20+ раз — ошибка, не взяты. */
+  volumeRejected: boolean;
+}
+
+/** Объёмный вес: Д×Ш×В (м) × 200, до целого кг. */
+export interface OrderVolume {
+  weightKg: number;
+  /** Габариты в см, по убыванию. null — у Shipox есть только объёмный вес. */
+  dimsCm: [number, number, number] | null;
+  origin: "manual" | "shipox" | "site";
+  /** Карточка товара, если габариты с сайта. */
+  url: string | null;
+  /** Замер Shipox другого заказа с тем же описанием. */
+  borrowed?: boolean;
 }
 
 export interface AiWeight {
@@ -56,7 +94,13 @@ export interface AiWeight {
   basis: string | null;
   /** Страницы из веб-поиска. Пусто — оценка без интернета или ничего не нашлось. */
   sources: string[];
+  /** Откуда вес: сайт магазина, похожие товары, сотрудник вручную или ИИ. */
+  origin: WeightOrigin;
+  /** Когда вес найден или указан (ручной — последний раз). */
+  at: string;
 }
+
+export type WeightOrigin = "site" | "similar" | "manual" | "ai";
 
 /** Приёмка на складе в ответах по заказам. */
 export interface ReceiptSummary {
@@ -128,8 +172,11 @@ export type PricingSource = "MATCHED" | "DEFAULT_PLAN" | "MANUAL" | "LOCAL_RULE"
 
 /** Расчёт стоимости доставки для клиента. */
 export interface OrderPrice {
+  /** В счёт: по весу товара (aiAmount), без него — по весу Shipox. */
   amount: string | null;
-  /** Для сравнения: цена по весу от ИИ. Основную не заменяет. */
+  /** Цена по весу Shipox — для сравнения. */
+  shipoxAmount?: string | null;
+  /** Цена по весу товара; есть — она и в amount. */
   aiAmount?: string | null;
   /** Оплачиваемый вес, с которым посчитана aiAmount. */
   aiWeightUsed?: number | null;
@@ -155,6 +202,10 @@ export interface PricingClientRow {
   priced: number;
   unpriced: number;
   total: number;
+  /** Счёт (total) — по весу товара, без него — по Shipox; это — по весу Shipox. */
+  totalShipox: number;
+  /** total − totalShipox. */
+  diffByItem: number;
   /** Считается по плану по умолчанию — сумма предварительная. */
   provisional: boolean;
 
@@ -181,6 +232,10 @@ export interface PricingSummary {
     priced: number;
     unpriced: number;
     amount: number;
+    /** По весу Shipox — для сравнения; счёт — amount (по весу товара). */
+    amountShipox: number;
+    /** amount − amountShipox. */
+    diffByItem: number;
     provisionalAmount: number;
     courierCost: number;
     courierShiftCost: number;
@@ -402,6 +457,13 @@ export interface PricingClientOrder {
   weightKg: number;
   boxCount: number;
   amount: number | null;
+  /** amount и weightKg — по весу товара; иначе по Shipox. */
+  byItem: boolean;
+  /** Для сравнения: цена и вес по Shipox. */
+  shipoxAmount: number | null;
+  shipoxWeightKg: number;
+  /** amount − shipoxAmount. */
+  diffByItem: number | null;
   status: PricingStatus | null;
   /** Посчитан по плану по умолчанию — сумма предварительная. */
   provisional: boolean;
