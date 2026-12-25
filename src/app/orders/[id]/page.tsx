@@ -37,6 +37,7 @@ import {
   payoutCityLabel,
   pickupReceipt,
 } from "@/lib/courier-payouts";
+import { useOrdersListHref } from "@/lib/orders-list";
 import { cn } from "@/lib/utils";
 
 /** Подписи видов изменений в ленте заказа. */
@@ -52,9 +53,10 @@ export default function OrderDetailPage({ params }: PageProps<"/orders/[id]">) {
   const [showRaw, setShowRaw] = useState(false);
   const session = useSession();
   const user = session.status === "signed-in" ? session.user : null;
+  const listHref = useOrdersListHref();
 
   const back = (
-    <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href="/orders" />}>
+    <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href={listHref} />}>
       <ArrowLeft className="size-4" />
       Заказы
     </Button>

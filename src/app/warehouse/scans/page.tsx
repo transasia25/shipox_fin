@@ -75,7 +75,7 @@ export default function ScansPage() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="scan-day" className="text-xs text-muted-foreground">
               День
             </Label>
@@ -87,7 +87,7 @@ export default function ScansPage() {
               className="h-8 w-40"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Склад</Label>
             <SelectField
               value={warehouse}
@@ -100,7 +100,7 @@ export default function ScansPage() {
               ]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="scan-search" className="text-xs text-muted-foreground">
               Номер заказа
             </Label>

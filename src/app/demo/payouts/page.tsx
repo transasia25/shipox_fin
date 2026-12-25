@@ -172,7 +172,7 @@ export default function PayoutsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Период с</Label>
               <Input
                 type="date"
@@ -181,7 +181,7 @@ export default function PayoutsPage() {
                 onChange={(e) => e.target.value && setFrom(startOfDayISO(e.target.value))}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">по</Label>
               <Input
                 type="date"
@@ -190,7 +190,7 @@ export default function PayoutsPage() {
                 onChange={(e) => e.target.value && setTo(endOfDayISO(e.target.value))}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Кого включить</Label>
               <SelectField
                 value={kind}

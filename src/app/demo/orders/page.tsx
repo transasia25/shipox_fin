@@ -216,7 +216,7 @@ export default function OrdersPage() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Клиент</Label>
             <SelectField
               value={clientId}
@@ -228,7 +228,7 @@ export default function OrdersPage() {
               ]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Город</Label>
             <SelectField
               value={cityId}
@@ -239,11 +239,11 @@ export default function OrdersPage() {
               ]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Статус</Label>
             <SelectField value={status} onChange={setStatus} options={STATUS_OPTIONS} />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Поиск</Label>
             <Input
               value={search}

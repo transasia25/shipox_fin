@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   flexRender,
   getCoreRowModel,
@@ -29,6 +31,8 @@ interface DataTableProps<T> {
   /** Начальная сортировка. */
   initialSorting?: SortingState;
   onRowClick?: (row: T) => void;
+  /** Адрес строки: строка становится ссылкой, её можно открыть в новой вкладке. */
+  rowHref?: (row: T) => string;
   /** Курсор навели на строку — например, чтобы заранее загрузить то, что откроется по клику. */
   onRowHover?: (row: T) => void;
   emptyMessage?: string;
@@ -47,12 +51,14 @@ export function DataTable<T>({
   columns,
   initialSorting = [],
   onRowClick,
+  rowHref,
   onRowHover,
   emptyMessage = "Нет данных за выбранный период",
   footer,
   pageSize = 25,
   className,
 }: DataTableProps<T>) {
+  const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
 
   const table = useReactTable({
@@ -67,6 +73,13 @@ export function DataTable<T>({
   });
 
   const pageCount = table.getPageCount();
+
+  // Клик по краю ячейки, мимо ссылки, ведёт туда же, куда ссылка.
+  const openHref = (event: MouseEvent, href: string) => {
+    if ((event.target as Element).closest("a")) return;
+    if (event.metaKey || event.ctrlKey) window.open(href, "_blank");
+    else router.push(href);
+  };
 
   return (
     <div className={cn("space-y-3", className)}>
@@ -127,33 +140,54 @@ export function DataTable<T>({
                 </TableCell>
               </TableRow>
             ) : (
-              table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                  onPointerEnter={onRowHover ? () => onRowHover(row.original) : undefined}
-                  className={cn(onRowClick && "cursor-pointer")}
-                >
-                  {row.getVisibleCells().map((cell) => {
-                    const meta = cell.column.columnDef.meta as
-                      | { align?: string; className?: string }
-                      | undefined;
-                    const align = meta?.align;
-                    return (
-                      <TableCell
-                        key={cell.id}
-                        className={cn(
-                          align === "right" && "text-right",
-                          align === "center" && "text-center",
-                          meta?.className,
-                        )}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    );
-                  })}
-                </TableRow>
-              ))
+              table.getRowModel().rows.map((row) => {
+                const href = rowHref?.(row.original);
+                const onClick = href
+                  ? (event: MouseEvent) => openHref(event, href)
+                  : onRowClick
+                    ? () => onRowClick(row.original)
+                    : undefined;
+                return (
+                  <TableRow
+                    key={row.id}
+                    onClick={onClick}
+                    onPointerEnter={onRowHover ? () => onRowHover(row.original) : undefined}
+                    className={cn(onClick && "cursor-pointer")}
+                  >
+                    {row.getVisibleCells().map((cell, index) => {
+                      const meta = cell.column.columnDef.meta as
+                        | { align?: string; className?: string }
+                        | undefined;
+                      const align = meta?.align;
+                      const content = flexRender(cell.column.columnDef.cell, cell.getContext());
+                      return (
+                        <TableCell
+                          key={cell.id}
+                          className={cn(
+                            align === "right" && "text-right",
+                            align === "center" && "text-center",
+                            meta?.className,
+                          )}
+                        >
+                          {href ? (
+                            // В Tab попадает только первая ячейка строки.
+                            <Link
+                              href={href}
+                              prefetch={false}
+                              tabIndex={index === 0 ? undefined : -1}
+                              className="-m-2 block p-2"
+                            >
+                              {content}
+                            </Link>
+                          ) : (
+                            content
+                          )}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>

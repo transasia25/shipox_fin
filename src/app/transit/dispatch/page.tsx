@@ -420,7 +420,7 @@ function DispatchScreen() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Склад</Label>
             <SelectField
               value={warehouse}
@@ -436,7 +436,7 @@ function DispatchScreen() {
               ]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="day" className="text-xs text-muted-foreground">
               День
             </Label>
@@ -550,7 +550,7 @@ function DispatchScreen() {
       {selectedRun && (
         <Card className="gap-3 p-4">
           <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Рейс</Label>
               <SelectField
                 value={tripId}
@@ -571,7 +571,7 @@ function DispatchScreen() {
 
             {!trip && (
               <>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label className="text-xs text-muted-foreground">Перевозчик</Label>
                   <SelectField
                     value={carrierId}
@@ -581,7 +581,7 @@ function DispatchScreen() {
                     options={carrierOptions}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label htmlFor="driver-name" className="text-xs text-muted-foreground">
                     Водитель
                   </Label>
@@ -593,7 +593,7 @@ function DispatchScreen() {
                     className="h-8 w-48"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label htmlFor="vehicle-number" className="text-xs text-muted-foreground">
                     Номер машины
                   </Label>
@@ -605,7 +605,7 @@ function DispatchScreen() {
                     className="h-8 w-36"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label htmlFor="trip-note" className="text-xs text-muted-foreground">
                     Комментарий
                   </Label>
