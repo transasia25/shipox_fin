@@ -30,7 +30,18 @@ export function KpiCard({
         </span>
         {icon && <span className="text-muted-foreground">{icon}</span>}
       </div>
-      <div className={cn("text-2xl font-semibold tabular-nums", toneClass)}>{value}</div>
+      {/* Длинные суммы показываются целиком: «12 437 500 сум» в четверти ширины
+          не помещается крупным кеглем, поэтому он на ступень мельче. Обрезать
+          или сокращать нельзя — цифры и есть смысл плитки. */}
+      <div
+        className={cn(
+          "font-semibold tabular-nums",
+          value.length > 13 ? "text-xl" : "text-2xl",
+          toneClass,
+        )}
+      >
+        {value}
+      </div>
       {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
     </Card>
   );

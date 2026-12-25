@@ -23,7 +23,7 @@ import type { FinanceProfit } from "@/lib/backend/types";
 import {
   formatDate,
   formatDateTime,
-  formatMoneyShort,
+  formatMoney,
   formatNumber,
   formatWeight,
   plural,
@@ -267,11 +267,11 @@ function ProfitBlock({
   }));
 
   const legs = [
-    t.courierPickups > 0 && `заборы ${formatMoneyShort(t.courierPickups)}`,
-    t.courierDeliveries > 0 && `доставки ${formatMoneyShort(t.courierDeliveries)}`,
-    t.courierReturns > 0 && `возвраты ${formatMoneyShort(t.courierReturns)}`,
+    t.courierPickups > 0 && `заборы ${formatMoney(t.courierPickups)}`,
+    t.courierDeliveries > 0 && `доставки ${formatMoney(t.courierDeliveries)}`,
+    t.courierReturns > 0 && `возвраты ${formatMoney(t.courierReturns)}`,
     // Смены — деньги посменных курьеров: их заказы в плечах стоят по нулю.
-    t.shiftCost > 0 && `смены ${formatMoneyShort(t.shiftCost)}`,
+    t.shiftCost > 0 && `смены ${formatMoney(t.shiftCost)}`,
   ].filter(Boolean);
 
   // Клиенты, которым счёт выставляют за доставленное: их заказы попадают в
@@ -283,29 +283,29 @@ function ProfitBlock({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Выручка"
-          value={formatMoneyShort(t.revenue)}
+          value={formatMoney(t.revenue)}
           icon={<Wallet className="size-4" />}
           hint={
             t.revenueProvisional > 0
-              ? `по созданным, без отменённых · предварительно ${formatMoneyShort(t.revenueProvisional)}`
+              ? `по созданным, без отменённых · предварительно ${formatMoney(t.revenueProvisional)}`
               : `по созданным, без отменённых · ${formatNumber(t.pricedOrders)} ${plural(t.pricedOrders, "заказ", "заказа", "заказов")}`
           }
         />
         <KpiCard
           label="Курьеры"
-          value={formatMoneyShort(t.courierCost + t.shiftCost + t.adjustments)}
+          value={formatMoney(t.courierCost + t.shiftCost + t.adjustments)}
           icon={<Users className="size-4" />}
           hint={legs.length > 0 ? legs.join(" · ") : undefined}
         />
         <KpiCard
           label="Межгород"
-          value={formatMoneyShort(t.transitCost)}
+          value={formatMoney(t.transitCost)}
           icon={<Truck className="size-4" />}
           hint={`${formatNumber(t.transitRuns)} ${plural(t.transitRuns, "рейс", "рейса", "рейсов")} по ставкам направлений`}
         />
         <KpiCard
           label="Производственная прибыль"
-          value={formatMoneyShort(t.profit)}
+          value={formatMoney(t.profit)}
           tone={t.profit < 0 ? "negative" : "positive"}
           icon={<TrendingUp className="size-4" />}
           hint={`маржа ${t.margin}% · без топлива, аренды и зарплат`}

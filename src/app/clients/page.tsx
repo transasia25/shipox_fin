@@ -36,7 +36,7 @@ import {
   formatAmount,
   formatDate,
   formatDateRange,
-  formatMoneyShort,
+  formatMoney,
   formatNumber,
   formatPercent,
   formatWeight,
@@ -168,7 +168,7 @@ export default function ClientsPage() {
             <Money value={row.original.courierCost} className="text-muted-foreground" />
             {row.original.courierShiftCost > 0 && (
               <div className="text-xs text-muted-foreground">
-                из них смены {formatMoneyShort(row.original.courierShiftCost)}
+                из них смены {formatAmount(row.original.courierShiftCost)}
               </div>
             )}
           </div>
@@ -281,38 +281,38 @@ export default function ClientsPage() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               label="К оплате за период"
-              value={formatMoneyShort(totals?.amount ?? 0)}
+              value={formatMoney(totals?.amount ?? 0)}
               icon={<Wallet className="size-4" />}
               hint={
                 `${formatNumber(totals?.priced ?? 0)} из ${formatNumber(totals?.orders ?? 0)} посчитано` +
                 (totals?.provisionalAmount
-                  ? ` · предварительно ${formatMoneyShort(totals.provisionalAmount)}`
+                  ? ` · предварительно ${formatMoney(totals.provisionalAmount)}`
                   : "") +
                 (totals?.diffByItem
-                  ? ` · по весу Shipox ${formatMoneyShort(totals.amountShipox)}, разница ${signedMoney(totals.diffByItem)}`
+                  ? ` · по весу Shipox ${formatMoney(totals.amountShipox)}, разница ${signedMoney(totals.diffByItem)}`
                   : "")
               }
             />
             <KpiCard
               label="Курьеры"
-              value={formatMoneyShort(totals?.courierCost ?? 0)}
+              value={formatMoney(totals?.courierCost ?? 0)}
               icon={<Users className="size-4" />}
               hint={
-                `из них смены ${formatMoneyShort(totals?.courierShiftCost ?? 0)}` +
+                `из них смены ${formatMoney(totals?.courierShiftCost ?? 0)}` +
                 (totals?.shiftUnallocated
-                  ? ` · не на что разнести ${formatMoneyShort(totals.shiftUnallocated)}`
+                  ? ` · не на что разнести ${formatMoney(totals.shiftUnallocated)}`
                   : "")
               }
             />
             <KpiCard
               label="Межгород"
-              value={formatMoneyShort(totals?.transitCost ?? 0)}
+              value={formatMoney(totals?.transitCost ?? 0)}
               icon={<Truck className="size-4" />}
               hint="доля рейсов по оплачиваемому весу заказа"
             />
             <KpiCard
               label="Прибыль"
-              value={formatMoneyShort(totals?.profit ?? 0)}
+              value={formatMoney(totals?.profit ?? 0)}
               tone={(totals?.profit ?? 0) < 0 ? "negative" : "positive"}
               hint={
                 `маржа ${formatPercent(totals?.margin ?? 0)} · на заказ ` +
@@ -562,30 +562,30 @@ function ClientOrders({
           <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               label="К оплате"
-              value={formatMoneyShort(client.total)}
+              value={formatMoney(client.total)}
               hint={
                 client.diffByItem
-                  ? `по весу Shipox ${formatMoneyShort(client.totalShipox)}, разница ${signedMoney(client.diffByItem)}`
+                  ? `по весу Shipox ${formatMoney(client.totalShipox)}, разница ${signedMoney(client.diffByItem)}`
                   : undefined
               }
             />
             <KpiCard
               label="Курьеры"
-              value={formatMoneyShort(client.courierCost)}
+              value={formatMoney(client.courierCost)}
               hint={
                 client.courierShiftCost > 0
-                  ? `из них смены ${formatMoneyShort(client.courierShiftCost)}`
+                  ? `из них смены ${formatMoney(client.courierShiftCost)}`
                   : undefined
               }
             />
             <KpiCard
               label="Межгород"
-              value={formatMoneyShort(client.transitCost)}
+              value={formatMoney(client.transitCost)}
               hint={`${formatNumber(client.ordersInTransit)} ${plural(client.ordersInTransit, "заказ", "заказа", "заказов")} уехали`}
             />
             <KpiCard
               label="Прибыль"
-              value={formatMoneyShort(client.profit)}
+              value={formatMoney(client.profit)}
               tone={client.profit < 0 ? "negative" : "positive"}
               hint={`маржа ${formatPercent(client.margin)} · на заказ ${formatNumber(
                 client.orders > 0 ? Math.round(client.profit / client.orders) : 0,
@@ -687,7 +687,7 @@ function TransitCost({ order }: { order: PricingClientOrder }) {
 
 /** Разница со знаком: «+12 тыс сум», «−3 тыс сум». */
 function signedMoney(value: number): string {
-  return `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatMoneyShort(Math.abs(value))}`;
+  return `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatMoney(Math.abs(value))}`;
 }
 
 /** Цена по весу Shipox — для сравнения; под ней разница: счёт минус она. */
