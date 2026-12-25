@@ -221,7 +221,7 @@ export default function SortingFloorPage() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Что показать</Label>
             <SelectField
               value={mode}
@@ -234,7 +234,7 @@ export default function SortingFloorPage() {
             />
           </div>
           {mode === "day" && (
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="sorting-day" className="text-xs text-muted-foreground">
                 День
               </Label>
@@ -247,7 +247,7 @@ export default function SortingFloorPage() {
               />
             </div>
           )}
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Склад</Label>
             <SelectField
               value={warehouse}
@@ -263,7 +263,7 @@ export default function SortingFloorPage() {
             />
           </div>
           {mode === "day" && (
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Состояние</Label>
               <SelectField
                 value={state}
@@ -277,7 +277,7 @@ export default function SortingFloorPage() {
               />
             </div>
           )}
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Курьер</Label>
             <SelectField
               value={gap}

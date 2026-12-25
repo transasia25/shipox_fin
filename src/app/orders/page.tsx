@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { RefreshCw, TriangleAlert, Warehouse } from "lucide-react";
 import { DataTable } from "@/components/data-table/data-table";
@@ -27,24 +27,51 @@ import {
   plural,
 } from "@/lib/format";
 import { pickupReceipt } from "@/lib/courier-payouts";
+import { rememberOrdersQuery } from "@/lib/orders-list";
 import { useFinanceStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { weightLabel } from "@/lib/weight";
 
 const PAGE_SIZE = 50;
 
+/** Suspense нужен для useSearchParams, иначе сборка Next падает. */
 export default function OrdersPage() {
-  const router = useRouter();
+  return (
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <OrdersScreen />
+    </Suspense>
+  );
+}
+
+function OrdersScreen() {
+  const params = useSearchParams();
   const period = useFinanceStore((s) => s.period);
 
-  const [status, setStatus] = useState("all");
-  const [customerId, setCustomerId] = useState("all");
-  const [city, setCity] = useState("all");
-  const [search, setSearch] = useState("");
-  const [unpriced, setUnpriced] = useState(false);
-  const [unreceived, setUnreceived] = useState(false);
-  const [disputedWeight, setDisputedWeight] = useState(false);
-  const [page, setPage] = useState(0);
+  // Фильтры живут в адресе, чтобы «Назад» из заказа их не сбрасывал.
+  const [status, setStatus] = useState(() => params.get("status") ?? "all");
+  const [customerId, setCustomerId] = useState(() => params.get("customer") ?? "all");
+  const [city, setCity] = useState(() => params.get("city") ?? "all");
+  const [search, setSearch] = useState(() => params.get("q") ?? "");
+  const [unpriced, setUnpriced] = useState(() => params.has("unpriced"));
+  const [unreceived, setUnreceived] = useState(() => params.has("unreceived"));
+  const [disputedWeight, setDisputedWeight] = useState(() => params.has("disputed"));
+  const [page, setPage] = useState(() => Math.max(0, Number(params.get("page") ?? 1) - 1 || 0));
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (status !== "all") next.set("status", status);
+    if (customerId !== "all") next.set("customer", customerId);
+    if (city !== "all") next.set("city", city);
+    if (search) next.set("q", search);
+    if (unpriced) next.set("unpriced", "1");
+    if (unreceived) next.set("unreceived", "1");
+    if (disputedWeight) next.set("disputed", "1");
+    if (page > 0) next.set("page", String(page + 1));
+    const query = next.toString() ? `?${next.toString()}` : "";
+    rememberOrdersQuery(query);
+    // `window` на этой странице занят окном периода.
+    globalThis.history.replaceState(null, "", query || globalThis.location.pathname);
+  }, [status, customerId, city, search, unpriced, unreceived, disputedWeight, page]);
 
   const window = { from: period.from, to: period.to };
   const filters = {
@@ -303,7 +330,7 @@ export default function OrdersPage() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Клиент</Label>
             <SelectField
               value={customerId}
@@ -321,7 +348,7 @@ export default function OrdersPage() {
               ]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Город</Label>
             <SelectField
               value={city}
@@ -339,7 +366,7 @@ export default function OrdersPage() {
               ]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Статус</Label>
             <SelectField
               value={status}
@@ -351,7 +378,7 @@ export default function OrdersPage() {
               options={statusOptions}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Поиск</Label>
             <Input
               value={search}
@@ -408,7 +435,7 @@ export default function OrdersPage() {
           <DataTable
             data={orders.data?.items ?? []}
             columns={columns}
-            onRowClick={(row) => router.push(`/orders/${row.orderNumber}`)}
+            rowHref={(row) => `/orders/${row.orderNumber}`}
             pageSize={PAGE_SIZE}
             emptyMessage="За выбранный период заказов нет"
           />

@@ -219,7 +219,7 @@ export default function CouriersPage() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Поиск</Label>
             <Input
               value={search}
@@ -228,7 +228,7 @@ export default function CouriersPage() {
               className="h-8 w-64"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Склад</Label>
             <SelectField
               value={warehouse}
@@ -237,7 +237,7 @@ export default function CouriersPage() {
               options={[{ value: "all", label: "Все склады" }, ...warehouseOptions]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Статус</Label>
             <SelectField
               value={activity}

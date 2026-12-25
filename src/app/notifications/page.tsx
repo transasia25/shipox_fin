@@ -342,7 +342,7 @@ export default function NotificationsPage() {
 
       <Card className="gap-3 p-4">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground" htmlFor="notify-from">
               С какого дня
             </Label>
@@ -352,10 +352,10 @@ export default function NotificationsPage() {
               value={from}
               max={to || undefined}
               onChange={(event) => setFrom(event.target.value)}
-              className="h-9 w-40"
+              className="h-8 w-40"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground" htmlFor="notify-to">
               По какой
             </Label>
@@ -365,10 +365,10 @@ export default function NotificationsPage() {
               value={to}
               min={from || undefined}
               onChange={(event) => setTo(event.target.value)}
-              className="h-9 w-40"
+              className="h-8 w-40"
             />
           </div>
-          <div className="flex flex-wrap gap-1.5 pb-0.5">
+          <div className="flex min-h-8 flex-wrap items-center gap-1.5">
             {QUICK.map((item) => {
               const active = from === item.from() && to === item.to();
               return (
@@ -386,7 +386,7 @@ export default function NotificationsPage() {
               );
             })}
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Статус</Label>
             <SelectField
               value={status}
@@ -402,13 +402,13 @@ export default function NotificationsPage() {
               ]}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Телефон или номер заказа</Label>
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="998901234567 или 9944522494920"
-              className="h-9 w-64"
+              className="h-8 w-64"
             />
           </div>
         </div>
